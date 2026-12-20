@@ -4019,6 +4019,65 @@
         const smBtn = el.closest('[data-slip-mode]');
         if (smBtn) { slipMode = smBtn.dataset.slipMode; renderSlipModal(); return; }
 
+        if (el.closest('#placeBetBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) {
+            document.getElementById('slipModal')?.classList.add('hidden');
+            openAuthModal();
+            return;
+          }
+          if (!slip.length) return;
+          const stakeInp = document.getElementById('slipStakeInput');
+          const stake = Math.max(1, Number(stakeInp?.value || 50));
+          const isParlay = slip.length > 1 && slipMode === 'parlay';
+          const totalCost = isParlay ? stake : +(stake * slip.length).toFixed(2);
+          if ((Number(acc.balance) || 0) < totalCost) {
+            toast(`Need ${fmtMoney(totalCost)} in bankroll.`, 'error');
+            return;
+          }
+
+          const betCount = isParlay ? 1 : slip.length;
+          updateCurrentAccount(a => {
+            a.balance = +((Number(a.balance) || 0) - totalCost).toFixed(2);
+            if (!Array.isArray(a.bets)) a.bets = [];
+            if (isParlay) {
+              let dec = 1;
+              slip.forEach(l => { dec *= amToDec(l.odds); });
+              const payout = +(stake * dec).toFixed(2);
+              a.bets.unshift({
+                id: `bet_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                title: `${slip.length}-Leg Parlay (${dec.toFixed(2)}x)`,
+                stake,
+                payout,
+                status: 'PENDING',
+                ts: Date.now(),
+                legs: slip.map(l => ({ ...l, status: 'PENDING' }))
+              });
+            } else {
+              slip.forEach((l, idx) => {
+                const payout = +(stake * amToDec(l.odds)).toFixed(2);
+                a.bets.unshift({
+                  id: `bet_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+                  title: l.label,
+                  stake,
+                  payout,
+                  status: 'PENDING',
+                  ts: Date.now(),
+                  legs: [{ ...l, status: 'PENDING' }]
+                });
+              });
+            }
+          });
+
+          slip = [];
+          document.getElementById('slipModal')?.classList.add('hidden');
+          trackMission('bets2', betCount);
+          toast(`🎟️ Placed ${isParlay ? 'Parlay' : `${betCount} Bet${betCount === 1 ? '' : 's'}`} for ${fmtMoney(totalCost)}!`, 'success');
+          updateHeader();
+          render();
+          return;
+        }
+
         const pickBtn = el.closest('[data-pick]');
         if (pickBtn) {
           const pick = pickRegistry.get(pickBtn.dataset.pick);

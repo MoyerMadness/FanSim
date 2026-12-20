@@ -4716,6 +4716,397 @@
           render();
           return;
         }
+
+        // --- CRASH ---
+        if (el.closest('#crashStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const cr = casinoState.crash;
+          if (cr.timer) clearInterval(cr.timer);
+          cr.running = true;
+          cr.crashed = false;
+          cr.cashedOut = false;
+          cr.bet = w;
+          cr.mult = 1.0;
+          const r = Math.random();
+          cr.crashPoint = r < 0.08 ? 1.0 : +(Math.max(1.05, 0.96 / (1 - r))).toFixed(2);
+          cr.msg = '🚀 Rocket launched! Cash out before it crashes!';
+          render();
+          cr.timer = setInterval(() => {
+            cr.mult = +(cr.mult + 0.03 * Math.max(1, cr.mult * 0.65)).toFixed(2);
+            const txt = document.getElementById('crashMultTxt');
+            if (txt) txt.textContent = `${cr.mult.toFixed(2)}x`;
+            const btn = document.getElementById('crashCashBtn');
+            if (btn) btn.textContent = `💰 Cash Out ${fmtMoney(cr.bet * cr.mult)}`;
+            if (cr.mult >= cr.crashPoint) {
+              clearInterval(cr.timer);
+              cr.timer = null;
+              cr.running = false;
+              cr.crashed = true;
+              cr.msg = `💥 Crashed at ${cr.crashPoint.toFixed(2)}x!`;
+              render();
+            }
+          }, 80);
+          return;
+        }
+        if (el.closest('#crashCashBtn')) {
+          const cr = casinoState.crash;
+          if (!cr.running) return;
+          if (cr.timer) { clearInterval(cr.timer); cr.timer = null; }
+          cr.running = false;
+          cr.cashedOut = true;
+          const pay = +(cr.bet * cr.mult).toFixed(2);
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          cr.msg = `💰 Cashed out at ${cr.mult.toFixed(2)}x! Paid ${fmtMoney(pay)}`;
+          triggerCashRain(pay, 'CRASH WIN!');
+          if (cr.mult >= 3) recordJackpot('Crash', `${cr.mult.toFixed(2)}x`, pay);
+          render();
+          return;
+        }
+
+        // --- MINES ---
+        const mnCnt = el.closest('[data-mines-cnt]');
+        if (mnCnt && !casinoState.mines.active) {
+          casinoState.mines.mineCount = Number(mnCnt.dataset.minesCnt) || 5;
+          render();
+          return;
+        }
+        if (el.closest('#minesStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const mn = casinoState.mines;
+          mn.active = true;
+          mn.busted = false;
+          mn.bet = w;
+          mn.mult = 1.0;
+          mn.safeRevealed = 0;
+          mn.board = Array.from({ length: 25 }, () => ({ revealed: false, isMine: false }));
+          let placed = 0;
+          while (placed < mn.mineCount) {
+            const idx = Math.floor(Math.random() * 25);
+            if (!mn.board[idx].isMine) { mn.board[idx].isMine = true; placed++; }
+          }
+          mn.msg = `Pick a safe tile! (${25 - mn.mineCount} diamonds hidden)`;
+          render();
+          return;
+        }
+        const mineTile = el.closest('[data-mine-idx]');
+        if (mineTile && casinoState.mines.active) {
+          const idx = Number(mineTile.dataset.mineIdx);
+          const mn = casinoState.mines;
+          const cell = mn.board[idx];
+          if (!cell || cell.revealed) return;
+          cell.revealed = true;
+          if (cell.isMine) {
+            mn.active = false;
+            mn.busted = true;
+            mn.board.forEach(c => { if (c.isMine) c.revealed = true; });
+            mn.msg = '💥 BOOM! You hit a mine.';
+          } else {
+            mn.safeRevealed++;
+            const step = 25 / Math.max(1, 25 - mn.mineCount - (mn.safeRevealed - 1));
+            mn.mult = +(mn.mult * Math.max(1.08, step * 0.96)).toFixed(2);
+            mn.msg = `💎 Diamond! Multiplier is now ${mn.mult}x`;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#minesCashBtn')) {
+          const mn = casinoState.mines;
+          if (!mn.active || mn.safeRevealed < 1) return;
+          const pay = +(mn.bet * mn.mult).toFixed(2);
+          mn.active = false;
+          mn.board.forEach(c => { if (c.isMine) c.revealed = true; });
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          mn.msg = `💰 Cashed out ${fmtMoney(pay)} (${mn.mult}x)!`;
+          triggerCashRain(pay, 'MINES WIN!');
+          render();
+          return;
+        }
+
+        // --- ROULETTE ---
+        const rlPick = el.closest('[data-rl-pick]');
+        if (rlPick) {
+          casinoState.roulette.pick = rlPick.dataset.rlPick;
+          render();
+          return;
+        }
+        if (el.closest('#rlSpinBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const rl = casinoState.roulette;
+          const num = Math.floor(Math.random() * 37);
+          const col = num === 0 ? 'green' : ROULETTE_REDS.has(num) ? 'red' : 'black';
+          rl.lastNum = num;
+          rl.lastColor = col;
+          let won = false, mult = 2;
+          if (rl.pick === 'red' && col === 'red') won = true;
+          else if (rl.pick === 'black' && col === 'black') won = true;
+          else if (rl.pick === 'even' && num > 0 && num % 2 === 0) won = true;
+          else if (rl.pick === 'odd' && num % 2 === 1) won = true;
+          else if (rl.pick === 'low' && num >= 1 && num <= 18) won = true;
+          else if (rl.pick === 'high' && num >= 19 && num <= 36) won = true;
+          else if (rl.pick === 'green' && num === 0) { won = true; mult = 36; }
+          if (won) {
+            const pay = +(w * mult).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            rl.msg = `🎉 Landed on ${num} ${col.toUpperCase()}! Won ${fmtMoney(pay)} (${mult}x)`;
+            rl.color = 'var(--emerald)';
+            triggerCashRain(pay, 'ROULETTE WIN!');
+          } else {
+            rl.msg = `Landed on ${num} ${col.toUpperCase()}. Better luck next spin!`;
+            rl.color = 'var(--rose)';
+          }
+          render();
+          return;
+        }
+
+        // --- SPIN WHEEL ---
+        if (el.closest('#wheelSpinBtn')) {
+          const wh = casinoState.wheel;
+          if (wh.spinning) return;
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          wh.spinning = true;
+          wh.msg = 'Spinning...';
+          wh.color = 'var(--cyan)';
+          const totalWeight = WHEEL_SEGMENTS.reduce((s, x) => s + x.weight, 0);
+          let roll = Math.random() * totalWeight, pickIdx = 0;
+          for (let i = 0; i < WHEEL_SEGMENTS.length; i++) {
+            roll -= WHEEL_SEGMENTS[i].weight;
+            if (roll <= 0) { pickIdx = i; break; }
+          }
+          const seg = WHEEL_SEGMENTS[pickIdx];
+          const targetDeg = 360 * 5 + (360 - (pickIdx * 45 + 22.5));
+          wh.rotation = (wh.rotation % 360) + targetDeg;
+          render();
+          setTimeout(() => {
+            wh.spinning = false;
+            const pay = +(w * seg.mult).toFixed(2);
+            if (pay > 0) {
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              wh.msg = `🎯 Landed on ${seg.label}! Paid ${fmtMoney(pay)}`;
+              wh.color = 'var(--emerald)';
+              if (seg.mult >= 2) triggerCashRain(pay, 'WHEEL WIN!');
+            } else {
+              wh.msg = `Landed on 0x — spin again!`;
+              wh.color = 'var(--rose)';
+            }
+            render();
+          }, 3250);
+          return;
+        }
+
+        // --- STOP NEEDLE ---
+        if (el.closest('#needleStartBtn')) {
+          const nd = casinoState.needle;
+          if (nd.running) return;
+          if (nd.streak === 0) {
+            const w = getWager();
+            if (!ensureCasinoAcc(w)) return;
+            updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+            nd.bet = w;
+            nd.bullseyes = 0;
+          }
+          nd.running = true;
+          nd.targetCenter = 18 + Math.random() * 64;
+          nd.speed = 1.6 + nd.streak * 0.45;
+          nd.msg = `Hit STOP inside the green/gold zone! (${nd.streak}/5)`;
+          nd.color = 'var(--cyan)';
+          render();
+          const step = () => {
+            if (!nd.running) return;
+            nd.pos += nd.dir * nd.speed;
+            if (nd.pos >= 98) { nd.pos = 98; nd.dir = -1; }
+            if (nd.pos <= 2) { nd.pos = 2; nd.dir = 1; }
+            const ptr = document.getElementById('needlePointer');
+            if (ptr) ptr.style.left = `${nd.pos}%`;
+            nd.raf = requestAnimationFrame(step);
+          };
+          nd.raf = requestAnimationFrame(step);
+          return;
+        }
+        if (el.closest('#needleStopBtn')) {
+          const nd = casinoState.needle;
+          if (!nd.running) return;
+          nd.running = false;
+          if (nd.raf) { cancelAnimationFrame(nd.raf); nd.raf = null; }
+          const dist = Math.abs(nd.pos - nd.targetCenter);
+          if (dist <= 6) {
+            const isGold = dist <= 1.5;
+            nd.streak++;
+            if (isGold) nd.bullseyes = (nd.bullseyes || 0) + 1;
+            const ladder = [0, 0.5, 1.0, 2.0, 1.5, 2.0];
+            if (nd.streak >= 5) {
+              const mult = +(ladder[5] + nd.bullseyes * 0.5 + (isGold ? 2 : 0)).toFixed(2);
+              const pay = +(nd.bet * mult).toFixed(2);
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              nd.msg = `🏆 5/5 COMPLETE! Paid ${fmtMoney(pay)} (${mult}x)!`;
+              nd.color = 'var(--emerald)';
+              nd.streak = 0; nd.bullseyes = 0;
+              triggerCashRain(pay, 'NEEDLE MASTER!');
+            } else {
+              nd.msg = isGold ? `🟡 BULLSEYE! (+0.5x bonus) Streak ${nd.streak}/5` : `✅ NICE HIT! Streak ${nd.streak}/5`;
+              nd.color = 'var(--emerald)';
+            }
+          } else {
+            nd.msg = `❌ Missed! Lost streak at ${nd.streak}/5.`;
+            nd.color = 'var(--rose)';
+            nd.streak = 0; nd.bullseyes = 0;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#needleCashBtn')) {
+          const nd = casinoState.needle;
+          if (nd.running || nd.streak < 1) return;
+          const ladder = [0, 0.5, 1.0, 2.0, 1.5, 2.0];
+          const mult = +(ladder[nd.streak] + (nd.bullseyes || 0) * 0.5).toFixed(2);
+          const pay = +(nd.bet * mult).toFixed(2);
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          nd.msg = `💰 Cashed out ${fmtMoney(pay)} (${mult}x)!`;
+          nd.color = 'var(--emerald)';
+          nd.streak = 0; nd.bullseyes = 0;
+          triggerCashRain(pay, 'NEEDLE WIN!');
+          render();
+          return;
+        }
+
+        // --- FISHING ---
+        if (el.closest('#fishUpgradeBaitBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const next = BAIT_LEVELS[(Number(acc.baitLevel) || 0) + 1];
+          if (!next) return;
+          if (getAllTimeFunds(acc) < next.cost) { toast(`Need ${fmtMoney(next.cost)} in All-Time Funds.`, 'error'); return; }
+          updateCurrentAccount(a => {
+            spendFromAllTimeFunds(a, next.cost);
+            a.baitLevel = next.lvl;
+          });
+          toast(`🪝 Upgraded to Lv.${next.lvl} ${next.name}!`, 'success');
+          render();
+          return;
+        }
+        if (el.closest('#fishCastBtn')) {
+          const w = getWager();
+          const acc = ensureCasinoAcc(w);
+          if (!acc) return;
+          const lvl = Number(acc.baitLevel) || 0;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const fs = casinoState.fishing;
+          const r = Math.random();
+          let icon = '🥾', fishName = 'Old Boot', mult = 0, color = 'var(--rose)';
+          if (r < 0.0005 + (lvl >= 5 ? 0.002 : 0)) { icon = '🐋'; fishName = 'GOLDEN WHALE'; mult = 25; color = 'var(--amber)'; }
+          else if (r < 0.01 + (lvl >= 4 ? 0.015 : 0)) { icon = '🐟'; fishName = 'Marlin'; mult = 10; color = 'var(--amber)'; }
+          else if (r < 0.04 + (lvl >= 2 ? 0.02 : 0)) { icon = '🍣'; fishName = 'King Salmon'; mult = 3; color = 'var(--emerald)'; }
+          else if (r < 0.11 + (lvl >= 2 ? 0.03 : 0)) { icon = '🐠'; fishName = 'Bass'; mult = 2; color = 'var(--emerald)'; }
+          else if (r < 0.36 + (lvl >= 4 ? 0.05 : 0)) { icon = '🐡'; fishName = 'Perch'; mult = 1; color = 'var(--cyan)'; }
+          else if (lvl < 1 && r > 0.95) {
+            icon = '💣'; fishName = 'Grenade!'; mult = -0.25; color = 'var(--rose)';
+            const extra = +(w * 0.25).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +Math.max(0, a.balance - extra).toFixed(2); });
+          } else if (lvl >= 3) {
+            icon = '⚙️'; fishName = 'Hunk of Metal'; mult = 0.5; color = 'var(--cyan)';
+          }
+          const pay = mult > 0 ? +(w * mult).toFixed(2) : 0;
+          if (pay > 0) updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          fs.icon = icon; fs.fishName = fishName; fs.color = color;
+          fs.msg = mult > 0 ? `Caught ${fishName} (${mult}x)! Paid ${fmtMoney(pay)}` : (mult < 0 ? `💥 Grenade! Lost extra ${fmtMoney(w * 0.25)}` : `Caught ${fishName} — $0`);
+          if (mult >= 2) triggerCashRain(pay, `${fishName.toUpperCase()}!`);
+          render();
+          return;
+        }
+
+        // --- PLINKO ---
+        const plRisk = el.closest('[data-plinko-risk]');
+        if (plRisk) {
+          casinoState.plinko.risk = plRisk.dataset.plinkoRisk;
+          casinoState.plinko.lastSlot = -1;
+          casinoState.plinko.path = [];
+          render();
+          return;
+        }
+        if (el.closest('#plinkoDropBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const pl = casinoState.plinko;
+          const slots = PLINKO_SLOTS[pl.risk] || PLINKO_SLOTS.medium;
+          let col = 0;
+          const path = [0];
+          for (let r = 1; r <= 6; r++) {
+            col += Math.random() < 0.5 ? 0 : 1;
+            path.push(col);
+          }
+          const mult = slots[col] ?? 0.5;
+          const pay = +(w * mult).toFixed(2);
+          pl.path = path;
+          pl.lastSlot = col;
+          pl.lastMult = mult;
+          if (pay > 0) updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          pl.msg = `Ball landed in ${mult}x! Paid ${fmtMoney(pay)}`;
+          pl.color = mult >= 1.5 ? 'var(--emerald)' : mult >= 1 ? 'var(--cyan)' : 'var(--rose)';
+          if (mult >= 3) triggerCashRain(pay, 'PLINKO WIN!');
+          render();
+          return;
+        }
+
+        // --- TOWER CLIMB ---
+        if (el.closest('#towerStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const tw = casinoState.tower;
+          tw.active = true; tw.busted = false; tw.won = false;
+          tw.level = 0; tw.bet = w; tw.mult = 1.0; tw.picks = [];
+          tw.safeCols = Array.from({ length: 6 }, () => Math.floor(Math.random() * 3));
+          tw.msg = 'Floor 1: Pick 1 of 3 tiles (2 traps)!'; tw.color = 'var(--cyan)';
+          render();
+          return;
+        }
+        const twBtn = el.closest('[data-tower-fl]');
+        if (twBtn && casinoState.tower.active) {
+          const fl = Number(twBtn.dataset.towerFl);
+          const col = Number(twBtn.dataset.towerCol);
+          const tw = casinoState.tower;
+          if (fl !== tw.level) return;
+          tw.picks[fl] = col;
+          if (col === tw.safeCols[fl]) {
+            tw.level++;
+            tw.mult = TOWER_MULTS[tw.level] || tw.mult;
+            if (tw.level === 2) trackMission('tower2', 1);
+            if (tw.level >= 6) {
+              const pay = +(tw.bet * tw.mult).toFixed(2);
+              tw.active = false; tw.won = true;
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              tw.msg = `👑 TOP FLOOR! Paid ${fmtMoney(pay)} (${tw.mult}x)!`; tw.color = 'var(--amber)';
+              triggerCashRain(pay, 'TOWER CONQUERED!');
+            } else {
+              tw.msg = `💎 Safe! Floor ${tw.level + 1} next (${tw.mult}x so far)`; tw.color = 'var(--emerald)';
+            }
+          } else {
+            tw.active = false; tw.busted = true;
+            tw.msg = `💣 TRAP on Floor ${fl + 1}!`; tw.color = 'var(--rose)';
+          }
+          render();
+          return;
+        }
+        if (el.closest('#towerCashBtn')) {
+          const tw = casinoState.tower;
+          if (!tw.active || tw.level < 1) return;
+          const pay = +(tw.bet * tw.mult).toFixed(2);
+          tw.active = false; tw.won = true;
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          tw.msg = `💰 Cashed out ${fmtMoney(pay)} (${tw.mult}x)!`; tw.color = 'var(--emerald)';
+          triggerCashRain(pay, 'TOWER WIN!');
+          render();
+          return;
+        }
+
         if (el.closest('#mpLeaveBtn')) {
           const acc = getCurrentAccount();
           const tbl = pokerTables.find(t => t.id === activePokerTableId);
@@ -4740,21 +5131,198 @@
           return;
         }
 
-        if (el.closest('#pkMpChatSendBtn')) {
+        // --- MULTIPLAYER POKER CREATE / JOIN / PLAY ---
+        function pkMpAdvanceOrShowdown(tbl) {
+          const players = tbl.players || [];
+          const active = players.filter(p => !p.folded);
+          if (active.length <= 1) {
+            tbl.status = 'showdown';
+            tbl.stage = 'showdown';
+            tbl.turnKey = '';
+            if (active.length === 1) {
+              const win = active[0];
+              const accs = getAccounts();
+              if (accs[win.key]) {
+                accs[win.key].balance = +((Number(accs[win.key].balance) || 0) + (Number(tbl.pot) || 0)).toFixed(2);
+                saveAccounts(accs);
+                syncAccountToCloud(accs[win.key]);
+              }
+              tbl.msg = `🏆 @${win.username} wins ${fmtMoney(tbl.pot)} (everyone else folded)!`;
+            }
+            tbl.updatedAt = Date.now();
+            window.FanSimCloud?.savePokerTable?.(tbl);
+            return;
+          }
+
+          const allActed = active.every(p => p.acted && (Number(p.bet) || 0) === (Number(tbl.currentBet) || 0));
+          if (!allActed) {
+            const curIdx = Math.max(0, active.findIndex(p => p.key === tbl.turnKey));
+            for (let step = 1; step <= active.length; step++) {
+              const cand = active[(curIdx + step) % active.length];
+              if (!cand.acted || (Number(cand.bet) || 0) < (Number(tbl.currentBet) || 0)) {
+                tbl.turnKey = cand.key;
+                tbl.msg = `@${cand.username}'s turn (${tbl.stage.toUpperCase()})`;
+                tbl.updatedAt = Date.now();
+                window.FanSimCloud?.savePokerTable?.(tbl);
+                return;
+              }
+            }
+          }
+
+          if (tbl.stage === 'preflop') tbl.stage = 'flop';
+          else if (tbl.stage === 'flop') tbl.stage = 'turn';
+          else if (tbl.stage === 'turn') tbl.stage = 'river';
+          else {
+            tbl.status = 'showdown';
+            tbl.stage = 'showdown';
+            tbl.turnKey = '';
+            let best = -1;
+            active.forEach(p => {
+              const ev = evalPoker7([...(p.cards || []), ...(tbl.board || [])]);
+              p.handRank = ev.label;
+              p.handScore = ev.score;
+              if (ev.score > best) best = ev.score;
+            });
+            const winners = active.filter(p => p.handScore === best);
+            const share = +((Number(tbl.pot) || 0) / Math.max(1, winners.length)).toFixed(2);
+            const accs = getAccounts();
+            winners.forEach(w => {
+              if (accs[w.key]) {
+                accs[w.key].balance = +((Number(accs[w.key].balance) || 0) + share).toFixed(2);
+                syncAccountToCloud(accs[w.key]);
+              }
+            });
+            saveAccounts(accs);
+            tbl.msg = `🏆 ${winners.map(w => `@${w.username}`).join(' & ')} won ${fmtMoney(share)} (${winners[0].handRank})!`;
+            tbl.updatedAt = Date.now();
+            window.FanSimCloud?.savePokerTable?.(tbl);
+            return;
+          }
+
+          active.forEach(p => { p.acted = false; p.bet = 0; });
+          tbl.currentBet = 0;
+          tbl.turnKey = active[0].key;
+          tbl.msg = `${tbl.stage.toUpperCase()} dealt! @${active[0].username}'s turn.`;
+          tbl.updatedAt = Date.now();
+          window.FanSimCloud?.savePokerTable?.(tbl);
+        }
+
+        if (el.closest('#mpCreateTableBtn')) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          const rawName = String(document.getElementById('mpTableNameInput')?.value || '').trim();
+          const name = moderateText(rawName || `${acc.username}'s Poker Table`);
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          const me = acc.username.toLowerCase();
+          const tbl = {
+            id: `pkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name, hostKey: me, hostName: acc.username, buyIn: w, pot: w,
+            status: 'waiting', stage: 'preflop', currentBet: 0, turnKey: me,
+            board: [], chat: [],
+            players: [{ key: me, username: acc.username, cards: [], bet: 0, folded: false, acted: false, handRank: '' }],
+            msg: `Waiting for players! Buy-In: ${fmtMoney(w)}`,
+            createdAt: Date.now(), updatedAt: Date.now()
+          };
+          pokerTables.unshift(tbl);
+          activePokerTableId = tbl.id;
+          savePokerTablesLocal();
+          window.FanSimCloud?.savePokerTable?.(tbl);
+          toast(`♠️ Table "${name}" created!`, 'success');
+          render();
+          return;
+        }
+
+        const mpJoinBtn = el.closest('[data-mp-join]');
+        if (mpJoinBtn) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const tbl = pokerTables.find(t => t.id === mpJoinBtn.dataset.mpJoin);
+          if (!tbl || tbl.status === 'playing' || (tbl.players || []).length >= 6) return;
+          const me = acc.username.toLowerCase();
+          if ((tbl.players || []).some(p => p.key === me)) { activePokerTableId = tbl.id; render(); return; }
+          if (!ensureCasinoAcc(tbl.buyIn)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - tbl.buyIn).toFixed(2); });
+          tbl.players.push({ key: me, username: acc.username, cards: [], bet: 0, folded: false, acted: false, handRank: '' });
+          tbl.pot = +((Number(tbl.pot) || 0) + (Number(tbl.buyIn) || 0)).toFixed(2);
+          tbl.msg = `@${acc.username} joined the table!`;
+          tbl.updatedAt = Date.now();
+          activePokerTableId = tbl.id;
+          savePokerTablesLocal();
+          window.FanSimCloud?.savePokerTable?.(tbl);
+          render();
+          return;
+        }
+
+        if (el.closest('#mpStartBtn') || el.closest('#mpNewHandBtn')) {
           const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          if (!tbl) return;
-          const inp = document.getElementById('pkMpChatInput');
-          const raw = String(inp?.value || '').trim();
-          if (!raw) return;
-          if (!Array.isArray(tbl.chat)) tbl.chat = [];
-          tbl.chat.push({ user: acc.username, text: moderateText(raw), ts: Date.now() });
-          if (tbl.chat.length > 40) tbl.chat = tbl.chat.slice(-40);
+          if (!tbl || (tbl.players || []).length < 2) {
+            toast('Need at least 2 players to deal a multiplayer hand!', 'info');
+            return;
+          }
+          const isNext = !!el.closest('#mpNewHandBtn');
+          if (isNext) {
+            const accs = getAccounts();
+            tbl.players.forEach(p => {
+              if (accs[p.key]) {
+                accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
+                syncAccountToCloud(accs[p.key]);
+              }
+            });
+            saveAccounts(accs);
+            tbl.pot = +(tbl.players.length * tbl.buyIn).toFixed(2);
+          }
+          const deck = buildDeck();
+          tbl.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+          tbl.players.forEach(p => {
+            p.cards = [deck.pop(), deck.pop()];
+            p.bet = 0; p.folded = false; p.acted = false; p.handRank = '';
+          });
+          tbl.status = 'playing';
+          tbl.stage = 'preflop';
+          tbl.currentBet = 0;
+          tbl.turnKey = tbl.players[0].key;
+          tbl.msg = `Cards dealt! @${tbl.players[0].username}'s turn.`;
           tbl.updatedAt = Date.now();
           savePokerTablesLocal();
           window.FanSimCloud?.savePokerTable?.(tbl);
-          if (inp) inp.value = '';
+          render();
+          return;
+        }
+
+        if (el.closest('#mpCallBtn') || el.closest('#mpRaiseBtn') || el.closest('#mpFoldBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = pokerTables.find(t => t.id === activePokerTableId);
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          const p = (tbl.players || []).find(x => x.key === me);
+          if (!p || tbl.turnKey !== me) return;
+
+          if (el.closest('#mpFoldBtn')) {
+            p.folded = true;
+            p.acted = true;
+          } else if (el.closest('#mpRaiseBtn')) {
+            const need = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p.bet) || 0)) + Number(tbl.buyIn || 50);
+            if (!ensureCasinoAcc(need)) return;
+            updateCurrentAccount(a => { a.balance = +(a.balance - need).toFixed(2); });
+            p.bet = (Number(p.bet) || 0) + need;
+            tbl.currentBet = p.bet;
+            tbl.pot = +((Number(tbl.pot) || 0) + need).toFixed(2);
+            tbl.players.forEach(x => { if (!x.folded && x.key !== me) x.acted = false; });
+            p.acted = true;
+          } else {
+            const callAmt = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p.bet) || 0));
+            if (callAmt > 0) {
+              if (!ensureCasinoAcc(callAmt)) return;
+              updateCurrentAccount(a => { a.balance = +(a.balance - callAmt).toFixed(2); });
+              p.bet = (Number(p.bet) || 0) + callAmt;
+              tbl.pot = +((Number(tbl.pot) || 0) + callAmt).toFixed(2);
+            }
+            p.acted = true;
+          }
+          pkMpAdvanceOrShowdown(tbl);
+          savePokerTablesLocal();
           render();
           return;
         }
@@ -4780,21 +5348,39 @@
           return;
         }
 
-        if (el.closest('#flexWinBtn')) {
-          const acc = getCurrentAccount();
-          if (!acc) { openAuthModal(); return; }
-          if (!lastWin) return;
-          const msg = {
-            id: `flex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            user: acc.username,
-            text: `📣 FLEX! Just won ${fmtMoney(lastWin.amount)} on ${lastWin.label}!`,
-            ts: Date.now()
-          };
-          communityChat.push(msg);
-          if (communityChat.length > 100) communityChat = communityChat.slice(-100);
+        const delChatBtn = el.closest('[data-del-chat]');
+        if (delChatBtn && adminUnlocked) {
+          const id = delChatBtn.dataset.delChat;
+          communityChat = communityChat.filter(m => m.id !== id);
           saveCommunityChat();
-          window.FanSimCloud?.saveChatMessage?.(msg);
-          toast('📣 Flexed your win to Community Chat!', 'success');
+          window.FanSimCloud?.deleteChatMessage?.(id);
+          toast('🗑️ Message deleted.', 'info');
+          render();
+          return;
+        }
+
+        const tailBtn = el.closest('[data-tail-idx]');
+        const fadeBtn = el.closest('[data-fade-idx]');
+        if (tailBtn || fadeBtn) {
+          const idx = Number((tailBtn || fadeBtn).dataset[tailBtn ? 'tailIdx' : 'fadeIdx']);
+          const item = (window._fanSimLiveFeed || [])[idx];
+          if (!item || !item.legs || !item.legs.length) return;
+          const isFade = !!fadeBtn;
+          item.legs.forEach(l => {
+            const side = !isFade ? l.side : (
+              l.side === 'home' ? 'away' :
+              l.side === 'away' ? 'home' :
+              l.side === 'over' ? 'under' :
+              l.side === 'under' ? 'over' : l.side
+            );
+            const label = !isFade ? l.label : `FADE: ${l.label}`;
+            const id = `${l.gameId}_${l.market}_${side}_${isFade ? 'fade' : 'tail'}_${Math.random().toString(36).slice(2, 5)}`;
+            slip.push({ ...l, id, side, label });
+          });
+          updateHeader();
+          renderSlipModal();
+          document.getElementById('slipModal')?.classList.remove('hidden');
+          toast(`${isFade ? '🔁 Faded' : '🤝 Tailed'} @${item.username}'s pick into your Bet Slip!`, 'success');
           return;
         }
 

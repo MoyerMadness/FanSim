@@ -535,8 +535,31 @@
             },
             (err) => console.warn('FanSim blackjack tables listener warning:', err)
           );
+
+          // Listen for live site-wide admin announcement
+          onSnapshot(
+            doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'announcement'),
+            (snap) => {
+              const text = snap.exists() ? String(snap.data()?.text || '') : '';
+              if (typeof window.FanSimMergeAnnouncement === 'function') {
+                window.FanSimMergeAnnouncement(text);
+              }
+            },
+            (err) => console.warn('FanSim announcement listener warning:', err)
+          );
         } catch (err) {
           console.warn('FanSim Firebase init warning:', err);
+        }
+      },
+      async saveAnnouncement(text) {
+        if (!this.ready || !this.user) return;
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'announcement'), {
+            text: String(text || ''),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('FanSim announcement save warning:', err);
         }
       },
       async saveAccount(acc) {
@@ -1362,6 +1385,14 @@
         saveBjTablesLocal();
         if (activeTab === 'casino' && casinoGame === 'blackjack' && bjMode === 'multi') render();
       };
+      window.FanSimMergeAnnouncement = function (text) {
+        try {
+          if (text) localStorage.setItem(STORAGE_ANNOUNCEMENT, text);
+          else localStorage.removeItem(STORAGE_ANNOUNCEMENT);
+        } catch (e) {}
+        updateHeader();
+      };
+
       function getCurrentUsername() {
         try { return localStorage.getItem(STORAGE_USER) || ''; } catch (e) { return ''; }
       }
@@ -1370,82 +1401,21 @@
           if (u) localStorage.setItem(STORAGE_USER, u);
           else localStorage.removeItem(STORAGE_USER);
         } catch (e) {}
+        applyActiveTheme();
+        updateHeader();
       }
       function getCurrentAccount() {
         const u = getCurrentUsername();
         if (!u) return null;
         return getAccounts()[u.toLowerCase()] || null;
       }
-
-      const DAILY_MISSIONS_DEF = [
-        { id: 'bets2', label: 'Place 2 Sportsbook picks', target: 2, reward: 150 },
-        { id: 'bjwin', label: 'Win a Blackjack hand', target: 1, reward: 100 },
-        { id: 'tower2', label: 'Reach Floor 2 in Tower Climb', target: 1, reward: 200 }
-      ];
-
-      function getDailyMissionState(acc) {
-        const today = yyyymmdd(0);
-        if (!acc.dailyMissions || acc.dailyMissions.day !== today) {
-          acc.dailyMissions = { day: today, progress: {}, claimed: {} };
-        }
-        return acc.dailyMissions;
-      }
-
-      function trackMission(missionId, inc = 1) {
-        const acc = getCurrentAccount();
-        if (!acc) return;
-        const def = DAILY_MISSIONS_DEF.find(m => m.id === missionId);
-        if (!def) return;
-        let rewarded = false;
-        updateCurrentAccount(a => {
-          const dm = getDailyMissionState(a);
-          if (dm.claimed[missionId]) return;
-          dm.progress[missionId] = Math.min(def.target, (Number(dm.progress[missionId]) || 0) + inc);
-          if (dm.progress[missionId] >= def.target) {
-            dm.claimed[missionId] = true;
-            a.balance = +((Number(a.balance) || 0) + def.reward).toFixed(2);
-            rewarded = true;
-          }
-        });
-        if (rewarded) {
-          toast(`🎯 Mission complete: ${def.label} (+${fmtMoney(def.reward)})!`, 'success');
-          triggerCashRain(def.reward, 'MISSION BONUS!');
-        }
-      }
-
-      function renderDailyMissionsBar() {
-        const acc = getCurrentAccount();
-        if (!acc) return '';
-        const dm = getDailyMissionState(acc);
-        return `
-          <div class="panel mb-3">
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <div class="font-black text-xs text-cyan-300">🎯 Daily Micro-Missions</div>
-              <span class="text-[10px] text-slate-400">Resets daily</span>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              ${DAILY_MISSIONS_DEF.map(m => {
-                const prog = Math.min(m.target, Number(dm.progress?.[m.id]) || 0);
-                const done = !!dm.claimed?.[m.id];
-                return `<div class="bg-slate-950/80 border ${done ? 'border-emerald-500/60' : 'border-slate-800'} rounded-xl px-2.5 py-2 flex items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="text-[11px] font-bold ${done ? 'text-emerald-300 line-through' : 'text-white'} truncate">${esc(m.label)}</div>
-                    <div class="text-[10px] text-slate-400">${prog}/${m.target} • +${fmtMoney(m.reward)}</div>
-                  </div>
-                  <span class="tag shrink-0 ${done ? 'tag-emerald' : 'tag-amber'}">${done ? 'DONE' : `+${fmtMoney(m.reward)}`}</span>
-                </div>`;
-              }).join('')}
-            </div>
-          </div>
-        `;
-      }
-      function updateCurrentAccount(fn) {
+      function updateCurrentAccount(mutator) {
         const u = getCurrentUsername();
         if (!u) return null;
         const accs = getAccounts();
         const k = u.toLowerCase();
         if (!accs[k]) return null;
-        fn(accs[k]);
+        mutator(accs[k]);
         saveAccounts(accs);
         syncAccountToCloud(accs[k]);
         updateHeader();
@@ -1455,14 +1425,16 @@
         const wk = getCurrentMondayKey();
         const accs = getAccounts();
         let changed = false;
-        Object.values(accs).forEach(a => {
-          if (a.weekKey !== wk) {
-            const weekBal = Number(a.balance) || STARTING_BANKROLL;
-            a.allTimeProfit = +((Number(a.allTimeProfit) || 0) + weekBal).toFixed(2);
-            a.balance = STARTING_BANKROLL;
-            a.weekKey = wk;
+        Object.values(accs).forEach(acc => {
+          if (acc.weekKey && acc.weekKey !== wk) {
+            acc.allTimeProfit = +((Number(acc.allTimeProfit) || 0) + (Number(acc.balance) || 0)).toFixed(2);
+            acc.balance = STARTING_BANKROLL;
+            acc.weekKey = wk;
             changed = true;
-            syncAccountToCloud(a);
+            syncAccountToCloud(acc);
+          } else if (!acc.weekKey) {
+            acc.weekKey = wk;
+            changed = true;
           }
         });
         if (changed) saveAccounts(accs);
@@ -1471,38 +1443,20 @@
         const acc = getCurrentAccount();
         const balEl = document.getElementById('headerBal');
         const accBtn = document.getElementById('accountBtn');
-        const badge = document.getElementById('slipBadge');
+        const slipBadge = document.getElementById('slipBadge');
         const dailyBtn = document.getElementById('dailyClaimBtn');
-        if (balEl) balEl.textContent = fmtMoney(acc ? acc.balance : STARTING_BANKROLL);
-        if (accBtn) accBtn.textContent = acc ? `👤 @${acc.username}` : '👤 Sign In';
-        if (badge) badge.textContent = String(slip.length);
-        if (dailyBtn) {
-          if (!acc) {
-            dailyBtn.classList.add('hidden');
-          } else {
-            const today = yyyymmdd(0);
-            const yesterday = yyyymmdd(-1);
-            const claimed = acc.lastDailyClaim === today;
-            const curStreak = (acc.lastDailyClaim === today || acc.lastDailyClaim === yesterday) ? (Number(acc.dailyStreak) || 1) : 0;
-            const nextDay = Math.min(7, (curStreak % 7) + 1);
-            dailyBtn.classList.remove('hidden');
-            if (claimed) {
-              dailyBtn.textContent = `✓ Day ${acc.dailyStreak || 1}`;
-              dailyBtn.disabled = true;
-              dailyBtn.style.opacity = '0.55';
-            } else {
-              dailyBtn.textContent = `🎁 Claim Day ${nextDay}`;
-              dailyBtn.disabled = false;
-              dailyBtn.style.opacity = '1';
-            }
-          }
-        }
-        applyActiveTheme();
-
-        let ann = '';
-        try { ann = localStorage.getItem(STORAGE_ANNOUNCEMENT) || ''; } catch (e) {}
         const annBanner = document.getElementById('siteAnnouncementBanner');
         const annText = document.getElementById('siteAnnouncementText');
+
+        if (balEl) balEl.textContent = fmtMoney(acc ? acc.balance : STARTING_BANKROLL);
+        if (accBtn) accBtn.textContent = acc ? `👤 @${acc.username}` : '👤 Sign In';
+        if (slipBadge) slipBadge.textContent = String(slip.length);
+        if (dailyBtn) {
+          const canClaim = !!acc && acc.lastDailyClaim !== yyyymmdd(0);
+          dailyBtn.classList.toggle('hidden', !canClaim);
+        }
+        let ann = '';
+        try { ann = localStorage.getItem(STORAGE_ANNOUNCEMENT) || ''; } catch (e) {}
         if (annBanner && annText) {
           if (ann) {
             annText.textContent = ann;
@@ -1512,25 +1466,61 @@
           }
         }
       }
-
+      function trackMission(id, inc = 1) {
+        const acc = getCurrentAccount();
+        if (!acc) return;
+        const today = yyyymmdd(0);
+        updateCurrentAccount(a => {
+          if (!a.missions || a.missions.day !== today) {
+            a.missions = { day: today, bets2: 0, bjwin: 0, tower2: 0, claimed: {} };
+          }
+          a.missions[id] = (Number(a.missions[id]) || 0) + inc;
+          const defs = { bets2: { goal: 2, reward: 150, label: 'Place 2 Bets' }, bjwin: { goal: 1, reward: 100, label: 'Win Blackjack' }, tower2: { goal: 1, reward: 200, label: 'Tower Floor 2' } };
+          const d = defs[id];
+          if (d && a.missions[id] >= d.goal && !a.missions.claimed[id]) {
+            a.missions.claimed[id] = true;
+            a.balance = +((Number(a.balance) || 0) + d.reward).toFixed(2);
+            toast(`🎯 Mission Complete: ${d.label} (+${fmtMoney(d.reward)})!`, 'success');
+          }
+        });
+      }
+      function renderDailyMissionsBar() {
+        const acc = getCurrentAccount();
+        if (!acc) return '';
+        const today = yyyymmdd(0);
+        const m = (acc.missions && acc.missions.day === today) ? acc.missions : { bets2: 0, bjwin: 0, tower2: 0, claimed: {} };
+        const items = [
+          { id: 'bets2', label: 'Place 2 Bets', cur: Math.min(2, m.bets2 || 0), goal: 2, reward: '$150', done: !!m.claimed?.bets2 },
+          { id: 'bjwin', label: 'Win Blackjack', cur: Math.min(1, m.bjwin || 0), goal: 1, reward: '$100', done: !!m.claimed?.bjwin },
+          { id: 'tower2', label: 'Tower Floor 2', cur: Math.min(1, m.tower2 || 0), goal: 1, reward: '$200', done: !!m.claimed?.tower2 }
+        ];
+        return `<div class="panel mb-3 !py-2.5">
+          <div class="text-[11px] font-black text-amber-300 mb-1.5">🎯 Daily Micro-Missions</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${items.map(it => `<div class="bg-slate-950/75 border ${it.done ? 'border-emerald-500/60' : 'border-slate-800'} rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+              <span class="${it.done ? 'text-emerald-300 line-through' : 'text-slate-200'} font-bold">${esc(it.label)} (${it.cur}/${it.goal})</span>
+              <span class="tag ${it.done ? 'tag-emerald' : 'tag-amber'}">${it.done ? 'DONE' : it.reward}</span>
+            </div>`).join('')}
+          </div>
+        </div>`;
+      }
+      function probToAm(p) {
+        const cl = Math.max(0.02, Math.min(0.98, Number(p) || 0.5));
+        return cl >= 0.5 ? Math.round(-100 * cl / (1 - cl)) : Math.round(100 * (1 - cl) / cl);
+      }
       function computeOdds(g) {
-        const diff = (Number(g.home?.score) || 0) - (Number(g.away?.score) || 0);
-        const isPost = g.state === 'post';
         const isLive = g.state === 'in';
-        let baseSpread = Number(g.espnSpread) || 0;
-        let homeProb = 0.5 - baseSpread * 0.028;
+        const isPost = g.state === 'post';
+        const hScore = Number(g.home?.score) || 0;
+        const aScore = Number(g.away?.score) || 0;
+        const diff = hScore - aScore;
+        const baseSpread = Number(g.espnSpread) || -1.5;
+        let homeProb = 0.5 + (-baseSpread) * (g.league === 'NBA' || g.league === 'NCAAB' ? 0.028 : g.league === 'NFL' || g.league === 'NCAAF' ? 0.032 : 0.08);
         if (isLive) {
-          const factor = g.league === 'NFL' || g.league === 'NCAAF' ? 0.045 : g.league === 'NBA' || g.league === 'NCAAB' ? 0.022 : 0.14;
-          homeProb = 0.5 + diff * factor;
+          homeProb += diff * (g.league === 'NBA' || g.league === 'NCAAB' ? 0.02 : g.league === 'NFL' || g.league === 'NCAAF' ? 0.03 : 0.14);
         }
-        homeProb = Math.max(0.03, Math.min(0.97, homeProb));
+        homeProb = Math.max(0.04, Math.min(0.96, homeProb));
         const awayProb = +(1 - homeProb).toFixed(4);
-        const probToAm = (p) => {
-          const clamped = Math.max(0.02, Math.min(0.98, p));
-          return clamped >= 0.5
-            ? -Math.round((clamped / (1 - clamped)) * 100)
-            : Math.round(((1 - clamped) / clamped) * 100);
-        };
         const isBlowout = isLive && (
           (g.league === 'NBA' || g.league === 'NCAAB') ? Math.abs(diff) >= 24 :
           (g.league === 'NFL' || g.league === 'NCAAF') ? Math.abs(diff) >= 28 :
@@ -4343,6 +4333,50 @@
           return;
         }
 
+        if (el.closest('#pkRaiseBtn') || el.closest('#pkCheckBtn') || el.closest('#pkFoldBtn')) {
+          const pk = casinoState.poker;
+          if (!pk || pk.done) return;
+          if (el.closest('#pkFoldBtn')) {
+            pk.done = true;
+            pk.msg = 'Folded. Dealer takes the pot.';
+            pk.color = 'var(--rose)';
+            render();
+            return;
+          }
+          if (el.closest('#pkRaiseBtn')) {
+            if (!ensureCasinoAcc(pk.ante)) return;
+            updateCurrentAccount(a => { a.balance = +(a.balance - pk.ante).toFixed(2); });
+            pk.pot += pk.ante * 2;
+          }
+          if (pk.stage === 'preflop') { pk.stage = 'flop'; pk.msg = 'Flop dealt! Raise or Check.'; }
+          else if (pk.stage === 'flop') { pk.stage = 'turn'; pk.msg = 'Turn dealt! Raise or Check.'; }
+          else if (pk.stage === 'turn') { pk.stage = 'river'; pk.msg = 'River dealt! Final action.'; }
+          else {
+            pk.done = true;
+            const pe = evalPoker7([...pk.player, ...pk.board]);
+            const de = evalPoker7([...pk.dealer, ...pk.board]);
+            pk.pRank = pe.label;
+            pk.dRank = de.label;
+            if (pe.score > de.score) {
+              updateCurrentAccount(a => { a.balance = +(a.balance + pk.pot).toFixed(2); });
+              pk.msg = `🎉 YOU WON ${fmtMoney(pk.pot)} (${pe.label} beats ${de.label})!`;
+              pk.color = 'var(--emerald)';
+              triggerCashRain(pk.pot, 'POKER WIN!');
+              if (pk.pot >= 500) recordJackpot('Poker', pe.label, pk.pot);
+            } else if (pe.score === de.score) {
+              const half = +(pk.pot / 2).toFixed(2);
+              updateCurrentAccount(a => { a.balance = +(a.balance + half).toFixed(2); });
+              pk.msg = `🤝 Split pot ${fmtMoney(half)} (both ${pe.label})!`;
+              pk.color = 'var(--amber)';
+            } else {
+              pk.msg = `Dealer wins (${de.label} beats your ${pe.label}).`;
+              pk.color = 'var(--rose)';
+            }
+          }
+          render();
+          return;
+        }
+
         const pkModeBtn = el.closest('[data-poker-mode]');
         if (pkModeBtn) {
           pokerMode = pkModeBtn.dataset.pokerMode;
@@ -4725,6 +4759,45 @@
           return;
         }
 
+        if (el.closest('#commChatSendBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const inp = document.getElementById('commChatInput');
+          const raw = String(inp?.value || '').trim();
+          if (!raw) return;
+          const msg = {
+            id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            user: acc.username,
+            text: moderateText(raw),
+            ts: Date.now()
+          };
+          communityChat.push(msg);
+          if (communityChat.length > 100) communityChat = communityChat.slice(-100);
+          saveCommunityChat();
+          window.FanSimCloud?.saveChatMessage?.(msg);
+          if (inp) inp.value = '';
+          render();
+          return;
+        }
+
+        if (el.closest('#flexWinBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          if (!lastWin) return;
+          const msg = {
+            id: `flex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            user: acc.username,
+            text: `📣 FLEX! Just won ${fmtMoney(lastWin.amount)} on ${lastWin.label}!`,
+            ts: Date.now()
+          };
+          communityChat.push(msg);
+          if (communityChat.length > 100) communityChat = communityChat.slice(-100);
+          saveCommunityChat();
+          window.FanSimCloud?.saveChatMessage?.(msg);
+          toast('📣 Flexed your win to Community Chat!', 'success');
+          return;
+        }
+
         if (el.closest('#commMktCreateBtn')) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
@@ -4949,15 +5022,21 @@
         if (el.closest('#adminSaveAnnBtn')) {
           const txt = String(document.getElementById('adminAnnInput')?.value || '').trim();
           try { localStorage.setItem(STORAGE_ANNOUNCEMENT, txt); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveAnnouncement === 'function') {
+            window.FanSimCloud.saveAnnouncement(txt);
+          }
           updateHeader();
-          toast(txt ? '📢 Announcement published!' : 'Announcement cleared.', 'success');
+          toast(txt ? '📢 Announcement published to everyone!' : 'Announcement cleared.', 'success');
           return;
         }
 
         if (el.closest('#adminClearAnnBtn')) {
           try { localStorage.removeItem(STORAGE_ANNOUNCEMENT); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveAnnouncement === 'function') {
+            window.FanSimCloud.saveAnnouncement('');
+          }
           updateHeader();
-          toast('Announcement cleared.', 'info');
+          toast('Announcement cleared for everyone.', 'info');
           render();
           return;
         }

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="8EvcUTkgF_R_-qDwa97JjQ";>
+<head><script type='text/javascript' nonce="na5i1hxqe2oAJJxU_GoOgA";>
 const lsijVersion = 1;
 
 
@@ -4784,6 +4784,20 @@ onLoad();
         });
         const app = document.getElementById('app');
         if (!app) return;
+
+        // Preserve active textbox / textarea / dropdown focus across background re-renders
+        const activeEl = document.activeElement;
+        const focusId = activeEl && app.contains(activeEl) ? activeEl.id : '';
+        const focusVal = focusId && 'value' in activeEl ? activeEl.value : null;
+        let selStart = null;
+        let selEnd = null;
+        if (focusId && typeof activeEl.selectionStart === 'number') {
+          try {
+            selStart = activeEl.selectionStart;
+            selEnd = activeEl.selectionEnd;
+          } catch (e) {}
+        }
+
         let html = '';
         if (activeTab === 'sportsbook') html = renderSportsbook();
         else if (activeTab === 'players') html = renderPlayersPage();
@@ -4796,6 +4810,17 @@ onLoad();
         else if (activeTab === 'leaderboard') html = renderLeaderboard();
         else if (activeTab === 'admin') html = renderAdminPage();
         app.innerHTML = html;
+
+        if (focusId) {
+          const restored = document.getElementById(focusId);
+          if (restored) {
+            if (focusVal !== null && 'value' in restored) restored.value = focusVal;
+            restored.focus({ preventScroll: true });
+            if (selStart !== null && typeof restored.setSelectionRange === 'function') {
+              try { restored.setSelectionRange(selStart, selEnd); } catch (e) {}
+            }
+          }
+        }
         updateHeader();
       }
 
@@ -5624,12 +5649,13 @@ onLoad();
               </button>
             </div>
             <div class="text-[10.5px] text-slate-400">
-              Owed from next week's reset: <strong class="text-amber-300">${fmtMoney(nextWeekDebt)}</strong> (deducted automatically on Monday).
-            </div>
-          </div>
-        `;
-        modal.classList.remove('hidden');
-      }
+      document.addEventListener('input', (e) => {
+        if (e.target?.id === 'casinoWagerInput') {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && v >= 5) casinoWager = v;
+        }
+      });
+
       document.addEventListener('change', (e) => {
         if (e.target?.id === 'dmUserSelect') {
           activeDmUser = e.target.value || '';

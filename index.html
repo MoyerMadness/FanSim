@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="na5i1hxqe2oAJJxU_GoOgA";>
+<head><script type='text/javascript' nonce="0dfJEUMERcf7Q50wLt4nGA";>
 const lsijVersion = 1;
 
 
@@ -5192,208 +5192,169 @@ onLoad();
           }
           return;
         }
-        const unoWildBtn = el.closest('[data-uno-wild-color]');
-        if (unoWildBtn && casinoState.uno && casinoState.uno.pendingWild) {
-          const card = casinoState.uno.pendingWildCard;
-          casinoState.uno.pendingWildCard = null;
-          unoFinishPlayerPlay(card, unoWildBtn.dataset.unoWildColor);
-          return;
-        }
-        if (el.closest('#unoDrawBtn') && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0) {
-          const u = casinoState.uno;
-          if (!u.deck.length) u.deck = buildUnoDeck();
-          u.playerHand.push(u.deck.pop());
-          u.turn = (0 + u.dir + 4) % 4;
-          u.msg = 'You drew a card.';
-          u.color = 'var(--cyan)';
-          render();
-          unoRunBotsTurn();
-          return;
-        }
-        // Multiplayer UNO handlers
-        if (el.closest('#unoMpCreateTableBtn')) {
-          const acc = getCurrentAccount();
-          if (!acc) { openAuthModal(); return; }
-          const w = getWager();
-          if (!ensureCasinoAcc(w)) return;
-          const rawName = String(document.getElementById('unoMpTableNameInput')?.value || '').trim();
-          const name = moderateText(rawName || `${acc.username}'s UNO`);
-          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
-          const me = acc.username.toLowerCase();
-          const tbl = {
-            id: `unot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            name, hostKey: me, hostName: acc.username, buyIn: w, pot: w,
-            status: 'waiting', turnIdx: 0, dir: 1, deck: [], topCard: null, activeColor: 'R', pendingWild: false,
-            players: [{ key: me, username: acc.username, hand: [] }], chat: [],
-            msg: `Waiting for players (2–4)... Buy-in: ${fmtMoney(w)}`,
-            createdAt: Date.now(), updatedAt: Date.now()
+        if (el.closest('#doRegisterBtn')) {
+          const u = String(document.getElementById('authUserInput')?.value || '').trim().replace(/[^a-zA-Z0-9_]/g, '');
+          const p = String(document.getElementById('authPassInput')?.value || '');
+          if (u.length < 3 || p.length < 3) { toast('Username & password must be at least 3 characters.', 'error'); return; }
+          const accs = getAccounts();
+          const key = u.toLowerCase();
+          if (accs[key]) { toast('Username already taken.', 'error'); return; }
+          const newAcc = {
+            username: u, password: p, balance: STARTING_BANKROLL,
+            allTimeProfit: 0, cosmeticSpent: 0, nextWeekDebt: 0,
+            weekKey: getCurrentMondayKey(), bets: [], positions: [],
+            ownedThemes: ['default'], activeTheme: 'default', ownedTags: [], activeTag: '',
+            baitLevel: 0, blocked: false, createdAt: Date.now()
           };
-          unoTables.unshift(tbl);
-          activeUnoTableId = tbl.id;
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
+          accs[key] = newAcc;
+          saveAccounts(accs);
+          syncAccountToCloud(newAcc);
+          setCurrentUsername(u);
+          document.getElementById('authModal')?.classList.add('hidden');
+          toast(`🎉 Account created! Welcome, @${u}!`, 'success');
           render();
           return;
         }
-        const unoJoinBtn = el.closest('[data-uno-mp-join]');
-        if (unoJoinBtn) {
+        if (el.closest('#logoutBtn')) {
+          setCurrentUsername('');
+          document.getElementById('authModal')?.classList.add('hidden');
+          toast('Signed out.', 'info');
+          render();
+          return;
+        }
+
+        // --- BET SLIP & SPORTSBOOK PICKS ---
+        const pickBtn = el.closest('[data-pick]');
+        if (pickBtn) {
+          const id = pickBtn.dataset.pick;
+          const idx = slip.findIndex(s => s.id === id);
+          if (idx >= 0) slip.splice(idx, 1);
+          else {
+            const p = pickRegistry.get(id);
+            if (p) slip.push({ ...p });
+          }
+          updateHeader();
+          render();
+          return;
+        }
+        const slipModeBtn = el.closest('[data-slip-mode]');
+        if (slipModeBtn) {
+          slipMode = slipModeBtn.dataset.slipMode;
+          renderSlipModal();
+          return;
+        }
+        const remLeg = el.closest('[data-remove-leg]');
+        if (remLeg) {
+          slip.splice(Number(remLeg.dataset.removeLeg), 1);
+          renderSlipModal();
+          render();
+          return;
+        }
+        if (el.closest('#placeBetBtn')) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tbl = unoTables.find(t => t.id === unoJoinBtn.dataset.unoMpJoin);
-          if (!tbl || tbl.status !== 'waiting' || (tbl.players || []).length >= 4) return;
-          const me = acc.username.toLowerCase();
-          if ((tbl.players || []).some(p => p.key === me)) { activeUnoTableId = tbl.id; render(); return; }
-          if (!ensureCasinoAcc(tbl.buyIn)) return;
-          updateCurrentAccount(a => { a.balance = +(a.balance - tbl.buyIn).toFixed(2); });
-          tbl.players.push({ key: me, username: acc.username, hand: [] });
-          tbl.pot = +(Number(tbl.pot || 0) + tbl.buyIn).toFixed(2);
-          tbl.msg = `@${acc.username} joined!`;
-          tbl.updatedAt = Date.now();
-          activeUnoTableId = tbl.id;
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
-          render();
-          return;
-        }
-        if (el.closest('#unoMpStartBtn')) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!tbl || (tbl.players || []).length < 2) return;
-          const deck = buildUnoDeck();
-          tbl.players.forEach(p => { p.hand = Array.from({ length: 7 }, () => deck.pop()); });
-          let topCard = deck.pop();
-          while (topCard.c === 'W') { deck.unshift(topCard); topCard = deck.pop(); }
-          tbl.deck = deck; tbl.topCard = topCard; tbl.activeColor = topCard.c;
-          tbl.status = 'playing'; tbl.turnIdx = 0; tbl.dir = 1; tbl.pendingWild = false;
-          tbl.msg = `Game started! @${tbl.players[0].username}'s turn.`;
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
-          render();
-          return;
-        }
-        function unoMpFinishPlay(tbl, pIdx, card, chosenColor) {
-          const n = tbl.players.length;
-          tbl.topCard = card;
-          tbl.activeColor = card.c === 'W' ? chosenColor : card.c;
-          tbl.pendingWild = false;
-          tbl.pendingWildCard = null;
-          const p = tbl.players[pIdx];
-          if ((p.hand || []).length === 0) {
-            tbl.status = 'finished';
-            const accs = getAccounts();
-            if (accs[p.key]) {
-              accs[p.key].balance = +((Number(accs[p.key].balance) || 0) + (Number(tbl.pot) || 0)).toFixed(2);
-              syncAccountToCloud(accs[p.key]);
-              saveAccounts(accs);
-            }
-            tbl.msg = `🏆 @${p.username} won ${fmtMoney(tbl.pot)}!`;
-            tbl.updatedAt = Date.now();
-            saveUnoTablesLocal();
-            window.FanSimCloud?.saveUnoTable?.(tbl);
-            render();
-            return;
-          }
-          let skipNext = false;
-          if (card.v === 'REV') tbl.dir *= -1;
-          if (card.v === 'SKIP') skipNext = true;
-          if (card.v === '+2' || card.v === '+4') {
-            const victim = (pIdx + tbl.dir + n) % n;
-            const drawN = card.v === '+4' ? 4 : 2;
-            for (let k = 0; k < drawN; k++) {
-              if (!tbl.deck.length) tbl.deck = buildUnoDeck();
-              tbl.players[victim].hand.push(tbl.deck.pop());
-            }
-            skipNext = true;
-          }
-          tbl.turnIdx = (pIdx + tbl.dir * (skipNext ? 2 : 1) + n * 2) % n;
-          tbl.msg = `@${p.username} played ${unoColorName(tbl.activeColor)} ${card.v} • @${tbl.players[tbl.turnIdx].username}'s turn.`;
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
-          render();
-        }
-        const unoMpPlay = el.closest('[data-uno-mp-play]');
-        if (unoMpPlay) {
-          const acc = getCurrentAccount();
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!acc || !tbl || tbl.status !== 'playing') return;
-          const pIdx = tbl.players.findIndex(p => p.key === acc.username.toLowerCase());
-          if (pIdx !== tbl.turnIdx) return;
-          const idx = Number(unoMpPlay.dataset.unoMpPlay);
-          const card = tbl.players[pIdx].hand[idx];
-          if (!card || !canPlayUno(card, tbl.topCard, tbl.activeColor)) return;
-          tbl.players[pIdx].hand.splice(idx, 1);
-          if (card.c === 'W') {
-            tbl.pendingWild = true;
-            tbl.pendingWildCard = card;
-            tbl.updatedAt = Date.now();
-            saveUnoTablesLocal();
-            window.FanSimCloud?.saveUnoTable?.(tbl);
-            render();
-          } else {
-            unoMpFinishPlay(tbl, pIdx, card, card.c);
-          }
-          return;
-        }
-        const unoMpWild = el.closest('[data-uno-mp-wild]');
-        if (unoMpWild) {
-          const acc = getCurrentAccount();
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!acc || !tbl || !tbl.pendingWild) return;
-          const pIdx = tbl.players.findIndex(p => p.key === acc.username.toLowerCase());
-          if (pIdx !== tbl.turnIdx) return;
-          unoMpFinishPlay(tbl, pIdx, tbl.pendingWildCard, unoMpWild.dataset.unoMpWild);
-          return;
-        }
-        if (el.closest('#unoMpDrawBtn')) {
-          const acc = getCurrentAccount();
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!acc || !tbl || tbl.status !== 'playing') return;
-          const pIdx = tbl.players.findIndex(p => p.key === acc.username.toLowerCase());
-          if (pIdx !== tbl.turnIdx) return;
-          if (!tbl.deck.length) tbl.deck = buildUnoDeck();
-          tbl.players[pIdx].hand.push(tbl.deck.pop());
-          tbl.turnIdx = (pIdx + tbl.dir + tbl.players.length) % tbl.players.length;
-          tbl.msg = `@${acc.username} drew a card • @${tbl.players[tbl.turnIdx].username}'s turn.`;
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
-          render();
-          return;
-        }
-        if (el.closest('#unoMpLeaveBtn')) {
-          const acc = getCurrentAccount();
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (tbl && acc) {
-            const me = acc.username.toLowerCase();
-            tbl.players = (tbl.players || []).filter(p => p.key !== me);
-            if (!tbl.players.length) {
-              unoTables = unoTables.filter(t => t.id !== tbl.id);
-              window.FanSimCloud?.deleteUnoTable?.(tbl.id);
+          if (!slip.length) return;
+          const stake = Math.max(1, Number(document.getElementById('slipStakeInput')?.value || 50));
+          const isParlay = slip.length > 1 && slipMode === 'parlay';
+          const totalCost = isParlay ? stake : +(stake * slip.length).toFixed(2);
+          if ((Number(acc.balance) || 0) < totalCost) { toast(`Need ${fmtMoney(totalCost)} in bankroll.`, 'error'); return; }
+          updateCurrentAccount(a => {
+            a.balance = +((Number(a.balance) || 0) - totalCost).toFixed(2);
+            if (!Array.isArray(a.bets)) a.bets = [];
+            if (isParlay) {
+              let dec = 1;
+              slip.forEach(l => { dec *= amToDec(l.odds); });
+              const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
+              if (hasGotd) dec *= 1.05;
+              a.bets.unshift({
+                title: `${slip.length}-Leg Parlay${hasGotd ? ' (+5% GOTD)' : ''}`,
+                stake, payout: +(stake * dec).toFixed(2), status: 'PENDING', ts: Date.now(),
+                legs: slip.map(l => ({ ...l, status: 'PENDING' }))
+              });
             } else {
-              tbl.updatedAt = Date.now();
-              window.FanSimCloud?.saveUnoTable?.(tbl);
+              slip.forEach(l => {
+                let dec = amToDec(l.odds);
+                const isGotd = gameOfTheDayId && l.gameId === gameOfTheDayId;
+                if (isGotd) dec *= 1.05;
+                a.bets.unshift({
+                  title: `${l.label}${isGotd ? ' (+5% GOTD)' : ''}`,
+                  stake, payout: +(stake * dec).toFixed(2), status: 'PENDING', ts: Date.now(),
+                  legs: [{ ...l, status: 'PENDING' }]
+                });
+              });
             }
-            saveUnoTablesLocal();
-          }
-          activeUnoTableId = null;
+          });
+          trackMission('bets2', isParlay ? 1 : slip.length);
+          slip = [];
+          document.getElementById('slipModal')?.classList.add('hidden');
+          toast('🎟️ Bet placed! Good luck!', 'success');
           render();
           return;
         }
-        if (el.closest('#unoMpChatSendBtn')) {
+
+        // --- CASINO SWITCHER & HELPERS ---
+        function getWager() {
+          const inp = document.getElementById('casinoWagerInput');
+          const v = Number(inp ? inp.value : casinoWager);
+          if (Number.isFinite(v) && v >= 5) casinoWager = v;
+          return Math.max(5, casinoWager);
+        }
+        function ensureCasinoAcc(w) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return null; }
+          if ((Number(acc.balance) || 0) < w) {
+            toast(`Need ${fmtMoney(w)} in bankroll.`, 'error');
+            checkLowBalanceLoanModal();
+            return null;
+          }
+          return acc;
+        }
+        const casinoBtn = el.closest('[data-casino]');
+        if (casinoBtn) {
+          casinoGame = casinoBtn.dataset.casino;
+          render();
+          return;
+        }
+        const adminAddBal = el.closest('[data-admin-add-bal]');
+        if (adminAddBal && adminUnlocked) {
+          const key = adminAddBal.dataset.adminAddBal;
+          const amt = Number(adminAddBal.dataset.amt) || 0;
+          const accs = getAccounts();
+          if (accs[key]) {
+            accs[key].balance = +Math.max(0, (Number(accs[key].balance) || 0) + amt).toFixed(2);
+            saveAccounts(accs);
+            syncAccountToCloud(accs[key]);
+            toast(`Adjusted @${accs[key].username} by ${amt >= 0 ? '+' : ''}${fmtMoney(amt)}`, 'success');
+            render();
+          }
+          return;
+        }
+        const commModeBtn = el.closest('[data-comm-mode]');
+        if (commModeBtn) { commChatMode = commModeBtn.dataset.commMode; render(); return; }
+        if (el.closest('#commChatSendBtn')) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!tbl) return;
-          const inp = document.getElementById('unoMpChatInput');
+          const inp = document.getElementById('commChatInput');
           const raw = String(inp?.value || '').trim();
           if (!raw) return;
-          if (!Array.isArray(tbl.chat)) tbl.chat = [];
-          tbl.chat.push({ user: acc.username, text: moderateText(raw), ts: Date.now() });
-          if (tbl.chat.length > 40) tbl.chat = tbl.chat.slice(-40);
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal();
-          window.FanSimCloud?.saveUnoTable?.(tbl);
+          const msg = { id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, user: acc.username, text: moderateText(raw), ts: Date.now() };
+          communityChat.push(msg);
+          saveCommunityChat();
+          window.FanSimCloud?.saveChatMessage?.(msg);
+          if (inp) inp.value = '';
+          render();
+          return;
+        }
+        if (el.closest('#dmChatSendBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc || !activeDmUser) return;
+          const inp = document.getElementById('dmChatInput');
+          const raw = String(inp?.value || '').trim();
+          if (!raw) return;
+          const msg = { id: `dm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, from: acc.username, to: activeDmUser, text: moderateText(raw), ts: Date.now() };
+          directMessages.push(msg);
+          saveDirectMessages();
+          window.FanSimCloud?.saveDirectMessage?.(msg);
           if (inp) inp.value = '';
           render();
           return;
@@ -5649,6 +5610,13 @@ onLoad();
               </button>
             </div>
             <div class="text-[10.5px] text-slate-400">
+              All-Time loans reduce your banked cosmetics balance. Next Monday loans are deducted from next week's $10,000 reset.
+            </div>
+          </div>
+        `;
+        modal.classList.remove('hidden');
+      }
+
       document.addEventListener('input', (e) => {
         if (e.target?.id === 'casinoWagerInput') {
           const v = Number(e.target.value);

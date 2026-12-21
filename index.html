@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="Bmyg24VSt_TRAn_tY_7ocQ";>
+<head><script type='text/javascript' nonce="mi9Iof5cFMnrWlnSZP2QRg";>
 const lsijVersion = 1;
 
 
@@ -5146,13 +5146,15 @@ onLoad();
         if (el.closest('#loanFromAllTimeBtn')) {
           const acc = getCurrentAccount();
           if (!acc) return;
-          const amt = Math.max(50, Number(document.getElementById('loanAmtInput')?.value || 500));
+          const rawAmt = Number(document.getElementById('loanAmtInput')?.value || 500);
+          const amt = Number.isFinite(rawAmt) ? Math.max(50, +rawAmt.toFixed(2)) : 500;
           const pastAvail = Math.max(0, +((Number(acc.allTimeProfit) || 0) - (Number(acc.cosmeticSpent) || 0)).toFixed(2));
           if (amt > pastAvail) { toast(`You only have ${fmtMoney(pastAvail)} in banked All-Time Funds.`, 'error'); return; }
           updateCurrentAccount(a => {
             a.cosmeticSpent = +((Number(a.cosmeticSpent) || 0) + amt).toFixed(2);
             a.balance = +((Number(a.balance) || 0) + amt).toFixed(2);
           });
+          loanDismissedThisSession = false;
           document.getElementById('loanModal')?.classList.add('hidden');
           toast(`🏦 Withdrew ${fmtMoney(amt)} from All-Time Funds!`, 'success');
           render();
@@ -5161,7 +5163,8 @@ onLoad();
         if (el.closest('#loanFromNextWeekBtn')) {
           const acc = getCurrentAccount();
           if (!acc) return;
-          const amt = Math.max(50, Number(document.getElementById('loanAmtInput')?.value || 500));
+          const rawAmt = Number(document.getElementById('loanAmtInput')?.value || 500);
+          const amt = Number.isFinite(rawAmt) ? Math.max(50, +rawAmt.toFixed(2)) : 500;
           const curDebt = Math.max(0, Number(acc.nextWeekDebt) || 0);
           const availAdvance = Math.max(0, +(STARTING_BANKROLL - curDebt).toFixed(2));
           if (amt > availAdvance) { toast(`You can only borrow up to ${fmtMoney(availAdvance)} from next week's $10,000.`, 'error'); return; }
@@ -5169,6 +5172,7 @@ onLoad();
             a.nextWeekDebt = +((Number(a.nextWeekDebt) || 0) + amt).toFixed(2);
             a.balance = +((Number(a.balance) || 0) + amt).toFixed(2);
           });
+          loanDismissedThisSession = false;
           document.getElementById('loanModal')?.classList.add('hidden');
           toast(`🏦 Borrowed ${fmtMoney(amt)} from next Monday's $10,000 reset!`, 'success');
           render();
@@ -5390,20 +5394,20 @@ onLoad();
             const heatBoost = s.heat >= 20;
             if (heatBoost) s.heat = 0; else if (!isFree) s.heat = Math.min(20, s.heat + 1);
 
-            if (r < (isHigh ? 0.008 : 0.012)) {
+            if (r < (isHigh ? 0.006 : 0.009)) {
               mult = isHigh ? 50 : 25; reels = ['💎', '💎', '💎']; hitLabel = 'JACKPOT!';
-            } else if (r < (isHigh ? 0.035 : 0.045)) {
+            } else if (r < (isHigh ? 0.025 : 0.032)) {
               mult = 10; reels = ['7️⃣', '7️⃣', '7️⃣']; hitLabel = 'MEGA WIN!';
-            } else if (r < (isHigh ? 0.08 : 0.11)) {
+            } else if (r < (isHigh ? 0.06 : 0.085)) {
               mult = isHigh ? 4 : 5; reels = isHigh ? ['🔔', '🔔', '🔔'] : ['7️⃣', '7️⃣', '🍀']; hitLabel = 'BIG WIN!';
-            } else if (r < (isHigh ? 0.16 : 0.22)) {
+            } else if (r < (isHigh ? 0.13 : 0.175)) {
               mult = isHigh ? 2 : 3; reels = isHigh ? ['🍀', '🍀', '🔔'] : ['🔔', '🔔', '🔔']; hitLabel = 'TRIPLE WIN!';
-            } else if (r < (isHigh ? 0.28 : 0.36)) {
+            } else if (r < (isHigh ? 0.23 : 0.30)) {
               mult = isHigh ? 1 : 2; reels = isHigh ? ['🍒', '🍒', '🍋'] : ['🍀', '🍀', '🔔']; hitLabel = 'WIN!';
-            } else if (r < (isHigh ? 0.38 : 0.48)) {
+            } else if (r < (isHigh ? 0.32 : 0.41)) {
               mult = 0.5; reels = ['🍒', '🍋', '🍒']; hitLabel = 'Mini Hit';
             } else if (heatBoost) {
-              mult = 1; reels = ['🍒', '🍒', '🍋']; hitLabel = 'Fever Save!';
+              mult = 0.5; reels = ['🍒', '🍒', '🍋']; hitLabel = 'Fever Save!';
             } else {
               const pool = ['🍒', '🍋', '🔔', '🍀', '7️⃣'];
               reels = [
@@ -5415,7 +5419,7 @@ onLoad();
             }
 
             // Free spins scatter bonus
-            if (!isFree && Math.random() < 0.03) {
+            if (!isFree && Math.random() < 0.022) {
               s.freeSpins += 3;
               reels = ['⚡', '⚡', '⚡'];
               hitLabel = '+3 FREE SPINS (2x)!';
@@ -6480,6 +6484,7 @@ onLoad();
       updateHeader();
       renderTicker();
       render();
+      checkLowBalanceLoanModal();
       try {
         const savedCl = localStorage.getItem(STORAGE_CHANGELOG) || '';
         if (savedCl.trim()) showChangelogModal(savedCl);

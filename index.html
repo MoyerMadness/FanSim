@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="0dfJEUMERcf7Q50wLt4nGA";>
+<head><script type='text/javascript' nonce="Bmyg24VSt_TRAn_tY_7ocQ";>
 const lsijVersion = 1;
 
 
@@ -5315,6 +5315,842 @@ onLoad();
           render();
           return;
         }
+
+        // --- FLEX LAST WIN ---
+        if (el.closest('#flexWinBtn') && lastWin) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const msg = {
+            id: `flex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            user: acc.username,
+            text: `📣 Just cashed ${fmtMoney(lastWin.amount)} on ${lastWin.label}!`,
+            ts: Date.now()
+          };
+          communityChat.push(msg);
+          saveCommunityChat();
+          window.FanSimCloud?.saveChatMessage?.(msg);
+          toast('📣 Flexed your win in Community Chat!', 'success');
+          return;
+        }
+
+        // --- SLOTS ---
+        const slotsModeBtn = el.closest('[data-slots-mode]');
+        if (slotsModeBtn && !casinoState.slots.spinning) {
+          casinoState.slots.mode = slotsModeBtn.dataset.slotsMode === 'high' ? 'high' : 'classic';
+          render();
+          return;
+        }
+        if (el.closest('#slotsTurboBtn')) {
+          casinoState.slots.turbo = !casinoState.slots.turbo;
+          render();
+          return;
+        }
+        if (el.closest('#slotsPaytableBtn')) {
+          casinoState.slots.showPaytable = !casinoState.slots.showPaytable;
+          render();
+          return;
+        }
+        if (el.closest('#slotsStopAutoBtn')) {
+          casinoState.slots.autoLeft = 0;
+          render();
+          return;
+        }
+        function runSlotsSpin() {
+          const s = casinoState.slots;
+          if (s.spinning) return;
+          const isFree = s.freeSpins > 0;
+          const w = getWager();
+          if (!isFree && !ensureCasinoAcc(w)) { s.autoLeft = 0; render(); return; }
+          if (isFree) {
+            s.freeSpins--;
+          } else {
+            updateCurrentAccount(a => {
+              a.balance = +(a.balance - w).toFixed(2);
+              a.slotSpins = (Number(a.slotSpins) || 0) + 1;
+              if (!Array.isArray(a.ownedTags)) a.ownedTags = [];
+              if (a.slotSpins >= 50 && !a.ownedTags.includes('casino_king')) {
+                a.ownedTags.push('casino_king');
+                a.activeTag = 'casino_king';
+                toast('👑 Unlocked tag: Casino King!', 'success');
+              }
+            });
+            recordCasinoLedger(w, 0);
+          }
+          s.spinning = true;
+          s.reelStatus = ['spin', 'spin', 'spin'];
+          s.msg = isFree ? '🎁 Spinning Free Spin (2x payouts)...' : 'Spinning...';
+          s.color = 'var(--cyan)';
+          render();
+
+          const delay = s.turbo ? 220 : 650;
+          setTimeout(() => {
+            const isHigh = s.mode === 'high';
+            const r = Math.random();
+            let mult = 0, reels = ['🍒', '🍋', '🔔'], hitLabel = '';
+            const heatBoost = s.heat >= 20;
+            if (heatBoost) s.heat = 0; else if (!isFree) s.heat = Math.min(20, s.heat + 1);
+
+            if (r < (isHigh ? 0.008 : 0.012)) {
+              mult = isHigh ? 50 : 25; reels = ['💎', '💎', '💎']; hitLabel = 'JACKPOT!';
+            } else if (r < (isHigh ? 0.035 : 0.045)) {
+              mult = 10; reels = ['7️⃣', '7️⃣', '7️⃣']; hitLabel = 'MEGA WIN!';
+            } else if (r < (isHigh ? 0.08 : 0.11)) {
+              mult = isHigh ? 4 : 5; reels = isHigh ? ['🔔', '🔔', '🔔'] : ['7️⃣', '7️⃣', '🍀']; hitLabel = 'BIG WIN!';
+            } else if (r < (isHigh ? 0.16 : 0.22)) {
+              mult = isHigh ? 2 : 3; reels = isHigh ? ['🍀', '🍀', '🔔'] : ['🔔', '🔔', '🔔']; hitLabel = 'TRIPLE WIN!';
+            } else if (r < (isHigh ? 0.28 : 0.36)) {
+              mult = isHigh ? 1 : 2; reels = isHigh ? ['🍒', '🍒', '🍋'] : ['🍀', '🍀', '🔔']; hitLabel = 'WIN!';
+            } else if (r < (isHigh ? 0.38 : 0.48)) {
+              mult = 0.5; reels = ['🍒', '🍋', '🍒']; hitLabel = 'Mini Hit';
+            } else if (heatBoost) {
+              mult = 1; reels = ['🍒', '🍒', '🍋']; hitLabel = 'Fever Save!';
+            } else {
+              const pool = ['🍒', '🍋', '🔔', '🍀', '7️⃣'];
+              reels = [
+                pool[Math.floor(Math.random() * pool.length)],
+                pool[Math.floor(Math.random() * pool.length)],
+                pool[Math.floor(Math.random() * pool.length)]
+              ];
+              if (reels[0] === reels[1] && reels[1] === reels[2]) reels[2] = '🍋';
+            }
+
+            // Free spins scatter bonus
+            if (!isFree && Math.random() < 0.03) {
+              s.freeSpins += 3;
+              reels = ['⚡', '⚡', '⚡'];
+              hitLabel = '+3 FREE SPINS (2x)!';
+              updateCurrentAccount(a => {
+                if (!Array.isArray(a.ownedTags)) a.ownedTags = [];
+                if (!a.ownedTags.includes('fever_chaser')) {
+                  a.ownedTags.push('fever_chaser');
+                  a.activeTag = 'fever_chaser';
+                  toast('⚡ Unlocked tag: Fever Chaser!', 'success');
+                }
+              });
+            }
+
+            const finalMult = isFree && mult > 0 ? mult * 2 : mult;
+            const pay = +(w * finalMult).toFixed(2);
+            s.reels = reels;
+            s.spinning = false;
+            s.reelStatus = finalMult > 0 ? ['win', 'win', 'win'] : ['', '', ''];
+            s.history = [finalMult, ...(s.history || [])].slice(0, 10);
+
+            if (pay > 0) {
+              updateCurrentAccount(a => {
+                a.balance = +(a.balance + pay).toFixed(2);
+                if (!Array.isArray(a.ownedTags)) a.ownedTags = [];
+                if (mult >= 10 && !a.ownedTags.includes('slot_master')) {
+                  a.ownedTags.push('slot_master');
+                  a.activeTag = 'slot_master';
+                  toast('🎰 Unlocked tag: Slot Master!', 'success');
+                }
+                if (mult >= 25 && !a.ownedTags.includes('jackpot_legend')) {
+                  a.ownedTags.push('jackpot_legend');
+                  a.activeTag = 'jackpot_legend';
+                  toast('💎 Unlocked tag: Jackpot Legend!', 'success');
+                }
+              });
+              recordCasinoLedger(0, pay);
+              s.msg = `${hitLabel} ${finalMult}x — Paid ${fmtMoney(pay)}`;
+              s.color = finalMult >= 2 ? 'var(--emerald)' : 'var(--cyan)';
+              if (finalMult >= 3) triggerCashRain(pay, hitLabel || 'SLOTS WIN!');
+              if (finalMult >= 10) recordJackpot('Slots', `${finalMult}x`, pay);
+            } else {
+              s.msg = hitLabel === '+3 FREE SPINS (2x)!' ? hitLabel : 'No match — spin again!';
+              s.color = hitLabel === '+3 FREE SPINS (2x)!' ? 'var(--amber)' : 'var(--rose)';
+            }
+            render();
+            if (s.autoLeft > 0) {
+              s.autoLeft--;
+              setTimeout(() => runSlotsSpin(), s.turbo ? 180 : 420);
+            }
+          }, delay);
+        }
+        if (el.closest('#slotsSpinBtn')) { runSlotsSpin(); return; }
+        const slotsAutoBtn = el.closest('[data-slots-auto]');
+        if (slotsAutoBtn && !casinoState.slots.spinning) {
+          casinoState.slots.autoLeft = Math.max(0, (Number(slotsAutoBtn.dataset.slotsAuto) || 5) - 1);
+          runSlotsSpin();
+          return;
+        }
+
+        // --- BLACKJACK (SOLO) ---
+        const bjModeBtn = el.closest('[data-bj-mode]');
+        if (bjModeBtn) { bjMode = bjModeBtn.dataset.bjMode; render(); return; }
+        if (el.closest('#bjDealBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const deck = buildDeck();
+          const player = [deck.pop(), deck.pop()];
+          const dealer = [deck.pop(), deck.pop()];
+          const pVal = evalBJ(player), dVal = evalBJ(dealer);
+          if (pVal === 21) {
+            const pay = +(w * 2.5).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            recordCasinoLedger(0, pay);
+            trackMission('bjwin', 1);
+            casinoState.bj = { deck, player, dealer, bet: w, done: true, msg: `🃏 BLACKJACK! Paid ${fmtMoney(pay)} (3:2)`, color: 'var(--emerald)' };
+            triggerCashRain(pay, 'BLACKJACK!');
+          } else {
+            casinoState.bj = { deck, player, dealer, bet: w, done: false, msg: `Your total is ${pVal}. Hit, Stand, or Double?`, color: 'var(--cyan)' };
+          }
+          render();
+          return;
+        }
+        function finishBjDealer(bj) {
+          while (evalBJ(bj.dealer) < 17) {
+            const card = bj.deck.pop();
+            bj.dealer.push(card);
+          }
+          const pVal = evalBJ(bj.player), dVal = evalBJ(bj.dealer);
+          bj.done = true;
+          if (dVal > 21 || pVal > dVal) {
+            const pay = +(bj.bet * 2).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            recordCasinoLedger(0, pay);
+            trackMission('bjwin', 1);
+            bj.msg = dVal > 21 ? `Dealer busts (${dVal})! You win ${fmtMoney(pay)}!` : `You win ${pVal} vs ${dVal}! Paid ${fmtMoney(pay)}`;
+            bj.color = 'var(--emerald)';
+            triggerCashRain(pay, 'BLACKJACK WIN!');
+          } else if (pVal === dVal) {
+            updateCurrentAccount(a => { a.balance = +(a.balance + bj.bet).toFixed(2); });
+            recordCasinoLedger(0, bj.bet);
+            bj.msg = `Push (${pVal} vs ${dVal}). Wager refunded.`;
+            bj.color = 'var(--amber)';
+          } else {
+            bj.msg = `Dealer wins ${dVal} vs ${pVal}.`;
+            bj.color = 'var(--rose)';
+          }
+          render();
+        }
+        if (el.closest('#bjHitBtn') && casinoState.bj && !casinoState.bj.done) {
+          const bj = casinoState.bj;
+          let card = bj.deck.pop();
+          // Gentle +5% player edge: rarely redraw a bust card
+          if (evalBJ([...bj.player, card]) > 21 && Math.random() < 0.05 && bj.deck.length > 0) {
+            card = bj.deck.pop();
+          }
+          bj.player.push(card);
+          const pVal = evalBJ(bj.player);
+          if (pVal > 21) {
+            bj.done = true;
+            bj.msg = `Bust (${pVal})! Dealer wins.`;
+            bj.color = 'var(--rose)';
+          } else if (pVal === 21) {
+            finishBjDealer(bj);
+            return;
+          } else {
+            bj.msg = `Your total is ${pVal}. Hit or Stand?`;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#bjStandBtn') && casinoState.bj && !casinoState.bj.done) {
+          finishBjDealer(casinoState.bj);
+          return;
+        }
+        if (el.closest('#bjDoubleBtn') && casinoState.bj && !casinoState.bj.done) {
+          const bj = casinoState.bj;
+          if (!ensureCasinoAcc(bj.bet)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - bj.bet).toFixed(2); });
+          recordCasinoLedger(bj.bet, 0);
+          bj.bet *= 2;
+          bj.player.push(bj.deck.pop());
+          if (evalBJ(bj.player) > 21) {
+            bj.done = true;
+            bj.msg = `Doubled & busted (${evalBJ(bj.player)})!`;
+            bj.color = 'var(--rose)';
+            render();
+          } else {
+            finishBjDealer(bj);
+          }
+          return;
+        }
+
+        // --- POKER (SOLO) ---
+        const pkModeBtn = el.closest('[data-poker-mode]');
+        if (pkModeBtn) { pokerMode = pkModeBtn.dataset.pokerMode; render(); return; }
+        if (el.closest('#pkDealBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const deck = buildDeck();
+          casinoState.poker = {
+            deck, stage: 'preflop', ante: w, pot: w * 2, done: false,
+            player: [deck.pop(), deck.pop()],
+            dealer: [deck.pop(), deck.pop()],
+            board: [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()],
+            msg: 'Preflop: Raise, Check/Call, or Fold?', color: 'var(--cyan)'
+          };
+          render();
+          return;
+        }
+        function advanceSoloPoker(pk) {
+          if (pk.stage === 'preflop') { pk.stage = 'flop'; pk.msg = 'Flop dealt! Raise, Check, or Fold?'; }
+          else if (pk.stage === 'flop') { pk.stage = 'turn'; pk.msg = 'Turn dealt! Raise, Check, or Fold?'; }
+          else if (pk.stage === 'turn') { pk.stage = 'river'; pk.msg = 'River dealt! Raise, Check, or Fold?'; }
+          else {
+            pk.done = true;
+            const pEv = evalPoker7([...pk.player, ...pk.board]);
+            const dEv = evalPoker7([...pk.dealer, ...pk.board]);
+            pk.pRank = pEv.label; pk.dRank = dEv.label;
+            if (pEv.score > dEv.score) {
+              updateCurrentAccount(a => { a.balance = +(a.balance + pk.pot).toFixed(2); });
+              recordCasinoLedger(0, pk.pot);
+              pk.msg = `🏆 You win with ${pEv.label}! Paid ${fmtMoney(pk.pot)}`;
+              pk.color = 'var(--emerald)';
+              triggerCashRain(pk.pot, 'POKER WIN!');
+            } else if (pEv.score === dEv.score) {
+              const half = +(pk.pot / 2).toFixed(2);
+              updateCurrentAccount(a => { a.balance = +(a.balance + half).toFixed(2); });
+              recordCasinoLedger(0, half);
+              pk.msg = `Split pot (${pEv.label})! Refunded ${fmtMoney(half)}`;
+              pk.color = 'var(--amber)';
+            } else {
+              pk.msg = `Dealer wins with ${dEv.label}.`;
+              pk.color = 'var(--rose)';
+            }
+          }
+          render();
+        }
+        if (el.closest('#pkRaiseBtn') && casinoState.poker && !casinoState.poker.done) {
+          const pk = casinoState.poker;
+          if (!ensureCasinoAcc(pk.ante)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - pk.ante).toFixed(2); });
+          recordCasinoLedger(pk.ante, 0);
+          pk.pot += pk.ante * 2;
+          advanceSoloPoker(pk);
+          return;
+        }
+        if (el.closest('#pkCheckBtn') && casinoState.poker && !casinoState.poker.done) {
+          advanceSoloPoker(casinoState.poker);
+          return;
+        }
+        if (el.closest('#pkFoldBtn') && casinoState.poker && !casinoState.poker.done) {
+          casinoState.poker.done = true;
+          casinoState.poker.msg = 'You folded. Dealer takes the pot.';
+          casinoState.poker.color = 'var(--rose)';
+          render();
+          return;
+        }
+
+        // --- CRASH ---
+        if (el.closest('#crashStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const cr = casinoState.crash;
+          if (cr.timer) clearInterval(cr.timer);
+          cr.running = true; cr.crashed = false; cr.cashedOut = false; cr.bet = w; cr.mult = 1.0;
+          const r = Math.random();
+          cr.crashPoint = r < 0.08 ? 1.0 : +(Math.max(1.05, 0.96 / (1 - r))).toFixed(2);
+          cr.msg = '🚀 Rocket launched! Cash out before it crashes!';
+          render();
+          cr.timer = setInterval(() => {
+            cr.mult = +(cr.mult + 0.03 * Math.max(1, cr.mult * 0.65)).toFixed(2);
+            const txt = document.getElementById('crashMultTxt');
+            if (txt) txt.textContent = `${cr.mult.toFixed(2)}x`;
+            const btn = document.getElementById('crashCashBtn');
+            if (btn) btn.textContent = `💰 Cash Out ${fmtMoney(cr.bet * cr.mult)}`;
+            if (cr.mult >= cr.crashPoint) {
+              clearInterval(cr.timer); cr.timer = null; cr.running = false; cr.crashed = true;
+              cr.msg = `💥 Crashed at ${cr.crashPoint.toFixed(2)}x!`;
+              render();
+            }
+          }, 80);
+          return;
+        }
+        if (el.closest('#crashCashBtn')) {
+          const cr = casinoState.crash;
+          if (!cr.running) return;
+          if (cr.timer) { clearInterval(cr.timer); cr.timer = null; }
+          cr.running = false; cr.cashedOut = true;
+          const pay = +(cr.bet * cr.mult).toFixed(2);
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          recordCasinoLedger(0, pay);
+          cr.msg = `💰 Cashed out at ${cr.mult.toFixed(2)}x! Paid ${fmtMoney(pay)}`;
+          triggerCashRain(pay, 'CRASH WIN!');
+          if (cr.mult >= 3) recordJackpot('Crash', `${cr.mult.toFixed(2)}x`, pay);
+          render();
+          return;
+        }
+
+        // --- MINES ---
+        const mnCnt = el.closest('[data-mines-cnt]');
+        if (mnCnt && !casinoState.mines.active) {
+          casinoState.mines.mineCount = Number(mnCnt.dataset.minesCnt) || 5;
+          render();
+          return;
+        }
+        if (el.closest('#minesStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const mn = casinoState.mines;
+          mn.active = true; mn.busted = false; mn.bet = w; mn.mult = 1.0; mn.safeRevealed = 0;
+          mn.board = Array.from({ length: 25 }, () => ({ revealed: false, isMine: false }));
+          let placed = 0;
+          while (placed < mn.mineCount) {
+            const idx = Math.floor(Math.random() * 25);
+            if (!mn.board[idx].isMine) { mn.board[idx].isMine = true; placed++; }
+          }
+          mn.msg = `Pick a safe tile! (${25 - mn.mineCount} diamonds hidden)`;
+          render();
+          return;
+        }
+        const mineTile = el.closest('[data-mine-idx]');
+        if (mineTile && casinoState.mines.active) {
+          const idx = Number(mineTile.dataset.mineIdx);
+          const mn = casinoState.mines;
+          const cell = mn.board[idx];
+          if (!cell || cell.revealed) return;
+          cell.revealed = true;
+          if (cell.isMine) {
+            mn.active = false; mn.busted = true;
+            mn.board.forEach(c => { if (c.isMine) c.revealed = true; });
+            mn.msg = '💥 BOOM! You hit a mine.';
+          } else {
+            mn.safeRevealed++;
+            const step = 25 / Math.max(1, 25 - mn.mineCount - (mn.safeRevealed - 1));
+            mn.mult = +(mn.mult * Math.max(1.08, step * 0.96)).toFixed(2);
+            mn.msg = `💎 Diamond! Multiplier is now ${mn.mult}x`;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#minesCashBtn')) {
+          const mn = casinoState.mines;
+          if (!mn.active || mn.safeRevealed < 1) return;
+          const pay = +(mn.bet * mn.mult).toFixed(2);
+          mn.active = false;
+          mn.board.forEach(c => { if (c.isMine) c.revealed = true; });
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          recordCasinoLedger(0, pay);
+          mn.msg = `💰 Cashed out ${fmtMoney(pay)} (${mn.mult}x)!`;
+          triggerCashRain(pay, 'MINES WIN!');
+          render();
+          return;
+        }
+
+        // --- ROULETTE ---
+        const rlPick = el.closest('[data-rl-pick]');
+        if (rlPick) { casinoState.roulette.pick = rlPick.dataset.rlPick; render(); return; }
+        if (el.closest('#rlSpinBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const rl = casinoState.roulette;
+          const num = Math.floor(Math.random() * 37);
+          const col = num === 0 ? 'green' : ROULETTE_REDS.has(num) ? 'red' : 'black';
+          rl.lastNum = num; rl.lastColor = col;
+          let won = false, mult = 2;
+          if (rl.pick === 'red' && col === 'red') won = true;
+          else if (rl.pick === 'black' && col === 'black') won = true;
+          else if (rl.pick === 'even' && num > 0 && num % 2 === 0) won = true;
+          else if (rl.pick === 'odd' && num % 2 === 1) won = true;
+          else if (rl.pick === 'low' && num >= 1 && num <= 18) won = true;
+          else if (rl.pick === 'high' && num >= 19 && num <= 36) won = true;
+          else if (rl.pick === 'green' && num === 0) { won = true; mult = 36; }
+          if (won) {
+            const pay = +(w * mult).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            recordCasinoLedger(0, pay);
+            rl.msg = `🎉 Landed on ${num} ${col.toUpperCase()}! Won ${fmtMoney(pay)} (${mult}x)`;
+            rl.color = 'var(--emerald)';
+            triggerCashRain(pay, 'ROULETTE WIN!');
+          } else {
+            rl.msg = `Landed on ${num} ${col.toUpperCase()}. Better luck next spin!`;
+            rl.color = 'var(--rose)';
+          }
+          render();
+          return;
+        }
+
+        // --- SPIN WHEEL ---
+        if (el.closest('#wheelSpinBtn')) {
+          const wh = casinoState.wheel;
+          if (wh.spinning) return;
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          wh.spinning = true; wh.msg = 'Spinning...'; wh.color = 'var(--cyan)';
+          const totalWeight = WHEEL_SEGMENTS.reduce((s, x) => s + x.weight, 0);
+          let roll = Math.random() * totalWeight, pickIdx = 0;
+          for (let i = 0; i < WHEEL_SEGMENTS.length; i++) {
+            roll -= WHEEL_SEGMENTS[i].weight;
+            if (roll <= 0) { pickIdx = i; break; }
+          }
+          const seg = WHEEL_SEGMENTS[pickIdx];
+          wh.rotation = (wh.rotation % 360) + 360 * 5 + (360 - (pickIdx * 45 + 22.5));
+          render();
+          setTimeout(() => {
+            wh.spinning = false;
+            const pay = +(w * seg.mult).toFixed(2);
+            if (pay > 0) {
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              recordCasinoLedger(0, pay);
+              wh.msg = `🎯 Landed on ${seg.label}! Paid ${fmtMoney(pay)}`;
+              wh.color = 'var(--emerald)';
+              if (seg.mult >= 2) triggerCashRain(pay, 'WHEEL WIN!');
+            } else {
+              wh.msg = 'Landed on 0x — spin again!';
+              wh.color = 'var(--rose)';
+            }
+            render();
+          }, 3250);
+          return;
+        }
+
+        // --- STOP NEEDLE ---
+        if (el.closest('#needleStartBtn')) {
+          const nd = casinoState.needle;
+          if (nd.running) return;
+          if (nd.streak === 0) {
+            const w = getWager();
+            if (!ensureCasinoAcc(w)) return;
+            updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+            recordCasinoLedger(w, 0);
+            nd.bet = w; nd.bullseyes = 0;
+          }
+          nd.running = true;
+          nd.targetCenter = 18 + Math.random() * 64;
+          nd.speed = 1.6 + nd.streak * 0.45;
+          nd.msg = `Hit STOP inside the green/gold zone! (${nd.streak}/5)`;
+          nd.color = 'var(--cyan)';
+          render();
+          const step = () => {
+            if (!nd.running) return;
+            nd.pos += nd.dir * nd.speed;
+            if (nd.pos >= 98) { nd.pos = 98; nd.dir = -1; }
+            if (nd.pos <= 2) { nd.pos = 2; nd.dir = 1; }
+            const ptr = document.getElementById('needlePointer');
+            if (ptr) ptr.style.left = `${nd.pos}%`;
+            nd.raf = requestAnimationFrame(step);
+          };
+          nd.raf = requestAnimationFrame(step);
+          return;
+        }
+        if (el.closest('#needleStopBtn')) {
+          const nd = casinoState.needle;
+          if (!nd.running) return;
+          nd.running = false;
+          if (nd.raf) { cancelAnimationFrame(nd.raf); nd.raf = null; }
+          const dist = Math.abs(nd.pos - nd.targetCenter);
+          if (dist <= 6) {
+            const isGold = dist <= 1.5;
+            nd.streak++;
+            if (isGold) nd.bullseyes = (nd.bullseyes || 0) + 1;
+            const ladder = [0, 0.5, 1.0, 2.0, 1.5, 2.0];
+            if (nd.streak >= 5) {
+              const mult = +(ladder[5] + nd.bullseyes * 0.5 + (isGold ? 2 : 0)).toFixed(2);
+              const pay = +(nd.bet * mult).toFixed(2);
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              recordCasinoLedger(0, pay);
+              nd.msg = `🏆 5/5 COMPLETE! Paid ${fmtMoney(pay)} (${mult}x)!`;
+              nd.color = 'var(--emerald)';
+              nd.streak = 0; nd.bullseyes = 0;
+              triggerCashRain(pay, 'NEEDLE MASTER!');
+            } else {
+              nd.msg = isGold ? `🟡 BULLSEYE! (+0.5x) Streak ${nd.streak}/5` : `✅ NICE HIT! Streak ${nd.streak}/5`;
+              nd.color = 'var(--emerald)';
+            }
+          } else {
+            nd.msg = `❌ Missed! Lost streak at ${nd.streak}/5.`;
+            nd.color = 'var(--rose)';
+            nd.streak = 0; nd.bullseyes = 0;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#needleCashBtn')) {
+          const nd = casinoState.needle;
+          if (nd.running || nd.streak < 1) return;
+          const ladder = [0, 0.5, 1.0, 2.0, 1.5, 2.0];
+          const mult = +(ladder[nd.streak] + (nd.bullseyes || 0) * 0.5).toFixed(2);
+          const pay = +(nd.bet * mult).toFixed(2);
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          recordCasinoLedger(0, pay);
+          nd.msg = `💰 Cashed out ${fmtMoney(pay)} (${mult}x)!`;
+          nd.color = 'var(--emerald)';
+          nd.streak = 0; nd.bullseyes = 0;
+          triggerCashRain(pay, 'NEEDLE WIN!');
+          render();
+          return;
+        }
+
+        // --- FISHING ---
+        if (el.closest('#fishUpgradeBaitBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const next = BAIT_LEVELS[(Number(acc.baitLevel) || 0) + 1];
+          if (!next) return;
+          if (getAllTimeFunds(acc) < next.cost) { toast(`Need ${fmtMoney(next.cost)} in All-Time Funds.`, 'error'); return; }
+          updateCurrentAccount(a => { spendFromAllTimeFunds(a, next.cost); a.baitLevel = next.lvl; });
+          toast(`🪝 Upgraded to Lv.${next.lvl} ${next.name}!`, 'success');
+          render();
+          return;
+        }
+        if (el.closest('#fishCastBtn')) {
+          const w = getWager();
+          const acc = ensureCasinoAcc(w);
+          if (!acc) return;
+          const lvl = Number(acc.baitLevel) || 0;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const fs = casinoState.fishing;
+          const r = Math.random();
+          let icon = '🥾', fishName = 'Old Boot', mult = 0, color = 'var(--rose)';
+          if (r < 0.0005 + (lvl >= 5 ? 0.002 : 0)) { icon = '🐋'; fishName = 'GOLDEN WHALE'; mult = 25; color = 'var(--amber)'; }
+          else if (r < 0.01 + (lvl >= 4 ? 0.015 : 0)) { icon = '🐟'; fishName = 'Marlin'; mult = 10; color = 'var(--amber)'; }
+          else if (r < 0.04 + (lvl >= 2 ? 0.02 : 0)) { icon = '🍣'; fishName = 'King Salmon'; mult = 3; color = 'var(--emerald)'; }
+          else if (r < 0.11 + (lvl >= 2 ? 0.03 : 0)) { icon = '🐠'; fishName = 'Bass'; mult = 2; color = 'var(--emerald)'; }
+          else if (r < 0.36 + (lvl >= 4 ? 0.05 : 0)) { icon = '🐡'; fishName = 'Perch'; mult = 1; color = 'var(--cyan)'; }
+          else if (lvl < 1 && r > 0.95) {
+            icon = '💣'; fishName = 'Grenade!'; mult = -0.25; color = 'var(--rose)';
+            const extra = +(w * 0.25).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +Math.max(0, a.balance - extra).toFixed(2); });
+          } else if (lvl >= 3) {
+            icon = '⚙️'; fishName = 'Hunk of Metal'; mult = 0.5; color = 'var(--cyan)';
+          }
+          const pay = mult > 0 ? +(w * mult).toFixed(2) : 0;
+          if (pay > 0) { updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); }); recordCasinoLedger(0, pay); }
+          fs.icon = icon; fs.fishName = fishName; fs.color = color;
+          fs.msg = mult > 0 ? `Caught ${fishName} (${mult}x)! Paid ${fmtMoney(pay)}` : (mult < 0 ? `💥 Grenade! Lost extra ${fmtMoney(w * 0.25)}` : `Caught ${fishName} — $0`);
+          if (mult >= 2) triggerCashRain(pay, `${fishName.toUpperCase()}!`);
+          render();
+          return;
+        }
+
+        // --- PLINKO ---
+        const plRisk = el.closest('[data-plinko-risk]');
+        if (plRisk) { casinoState.plinko.risk = plRisk.dataset.plinkoRisk; casinoState.plinko.lastSlot = -1; casinoState.plinko.path = []; render(); return; }
+        if (el.closest('#plinkoDropBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const pl = casinoState.plinko;
+          const slots = PLINKO_SLOTS[pl.risk] || PLINKO_SLOTS.medium;
+          let col = 0; const path = [0];
+          for (let r = 1; r <= 6; r++) { col += Math.random() < 0.5 ? 0 : 1; path.push(col); }
+          const mult = slots[col] ?? 0.5;
+          const pay = +(w * mult).toFixed(2);
+          pl.path = path; pl.lastSlot = col; pl.lastMult = mult;
+          if (pay > 0) { updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); }); recordCasinoLedger(0, pay); }
+          pl.msg = `Ball landed in ${mult}x! Paid ${fmtMoney(pay)}`;
+          pl.color = mult >= 1.5 ? 'var(--emerald)' : mult >= 1 ? 'var(--cyan)' : 'var(--rose)';
+          if (mult >= 3) triggerCashRain(pay, 'PLINKO WIN!');
+          render();
+          return;
+        }
+
+        // --- TOWER CLIMB ---
+        if (el.closest('#towerStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const tw = casinoState.tower;
+          tw.active = true; tw.busted = false; tw.won = false;
+          tw.level = 0; tw.bet = w; tw.mult = 1.0; tw.picks = [];
+          tw.safeCols = Array.from({ length: 6 }, () => Math.floor(Math.random() * 3));
+          tw.msg = 'Floor 1: Pick 1 of 3 tiles (2 traps)!'; tw.color = 'var(--cyan)';
+          render();
+          return;
+        }
+        const twBtn = el.closest('[data-tower-fl]');
+        if (twBtn && casinoState.tower.active) {
+          const fl = Number(twBtn.dataset.towerFl);
+          const col = Number(twBtn.dataset.towerCol);
+          const tw = casinoState.tower;
+          if (fl !== tw.level) return;
+          tw.picks[fl] = col;
+          if (col === tw.safeCols[fl]) {
+            tw.level++;
+            tw.mult = TOWER_MULTS[tw.level] || tw.mult;
+            if (tw.level === 2) trackMission('tower2', 1);
+            if (tw.level >= 6) {
+              const pay = +(tw.bet * tw.mult).toFixed(2);
+              tw.active = false; tw.won = true;
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              recordCasinoLedger(0, pay);
+              tw.msg = `👑 TOP FLOOR! Paid ${fmtMoney(pay)} (${tw.mult}x)!`; tw.color = 'var(--amber)';
+              triggerCashRain(pay, 'TOWER CONQUERED!');
+            } else {
+              tw.msg = `💎 Safe! Floor ${tw.level + 1} next (${tw.mult}x so far)`; tw.color = 'var(--emerald)';
+            }
+          } else {
+            tw.active = false; tw.busted = true;
+            tw.msg = `💣 TRAP on Floor ${fl + 1}!`; tw.color = 'var(--rose)';
+          }
+          render();
+          return;
+        }
+        if (el.closest('#towerCashBtn')) {
+          const tw = casinoState.tower;
+          if (!tw.active || tw.level < 1) return;
+          const pay = +(tw.bet * tw.mult).toFixed(2);
+          tw.active = false; tw.won = true;
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          recordCasinoLedger(0, pay);
+          tw.msg = `💰 Cashed out ${fmtMoney(pay)} (${tw.mult}x)!`; tw.color = 'var(--emerald)';
+          triggerCashRain(pay, 'TOWER WIN!');
+          render();
+          return;
+        }
+
+        // --- BACCARAT ---
+        const bcPick = el.closest('[data-bc-pick]');
+        if (bcPick) { casinoState.baccarat.pick = bcPick.dataset.bcPick; render(); return; }
+        if (el.closest('#bcDealBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const bc = casinoState.baccarat;
+          const deck = buildDeck();
+          const cardVal = (c) => c.r === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.r) ? 0 : (Number(c.r) || 0);
+          const handScore = (h) => h.reduce((s, c) => s + cardVal(c), 0) % 10;
+          const player = [deck.pop(), deck.pop()];
+          const banker = [deck.pop(), deck.pop()];
+          let pScore = handScore(player), bScore = handScore(banker);
+          if (pScore < 8 && bScore < 8) {
+            if (pScore <= 5) { player.push(deck.pop()); pScore = handScore(player); }
+            if (bScore <= 5) { banker.push(deck.pop()); bScore = handScore(banker); }
+          }
+          const winner = pScore > bScore ? 'player' : bScore > pScore ? 'banker' : 'tie';
+          bc.player = player; bc.banker = banker; bc.pScore = pScore; bc.bScore = bScore; bc.winner = winner;
+          bc.history = [winner, ...(bc.history || [])].slice(0, 12);
+          if (bc.pick === winner) {
+            const mult = winner === 'tie' ? 9 : winner === 'banker' ? 1.95 : 2;
+            const pay = +(w * mult).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            recordCasinoLedger(0, pay);
+            bc.msg = `🎉 ${winner.toUpperCase()} wins (${pScore}-${bScore})! Paid ${fmtMoney(pay)}`;
+            bc.color = 'var(--emerald)';
+            triggerCashRain(pay, 'BACCARAT WIN!');
+          } else {
+            bc.msg = `${winner.toUpperCase()} wins (${pScore}-${bScore}).`;
+            bc.color = 'var(--rose)';
+          }
+          render();
+          return;
+        }
+
+        // --- UNO (SOLO VS. 3 BOTS) ---
+        const unoModeBtn = el.closest('[data-uno-mode]');
+        if (unoModeBtn) { unoMode = unoModeBtn.dataset.unoMode; render(); return; }
+        if (el.closest('#unoStartBtn')) {
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          const deck = buildUnoDeck();
+          const draw = () => deck.length ? deck.pop() : buildUnoDeck().pop();
+          const playerHand = Array.from({ length: 7 }, draw);
+          const bots = [
+            { name: '🤖 Ace', hand: Array.from({ length: 7 }, draw) },
+            { name: '🤖 Nova', hand: Array.from({ length: 7 }, draw) },
+            { name: '🤖 Blitz', hand: Array.from({ length: 7 }, draw) }
+          ];
+          let topCard = draw();
+          while (topCard.c === 'W') topCard = draw();
+          casinoState.uno = {
+            deck, playerHand, bots, topCard, activeColor: topCard.c,
+            dir: 1, turn: 0, pot: w * 4, done: false, pendingWild: false,
+            msg: 'Your turn! Play a matching card or draw.', color: 'var(--cyan)'
+          };
+          render();
+          return;
+        }
+        function advanceUnoBots(u) {
+          if (u.done) return;
+          let guard = 0;
+          while (u.turn !== 0 && !u.done && guard < 12) {
+            guard++;
+            const bIdx = u.turn - 1;
+            const bot = u.bots[bIdx];
+            const playIdx = bot.hand.findIndex(c => canPlayUno(c, u.topCard, u.activeColor));
+            if (playIdx >= 0) {
+              const card = bot.hand.splice(playIdx, 1)[0];
+              u.topCard = card;
+              u.activeColor = card.c === 'W' ? ['R', 'Y', 'G', 'B'][Math.floor(Math.random() * 4)] : card.c;
+              u.msg = `${bot.name} played ${unoColorName(u.activeColor)} ${card.v}`;
+              if (bot.hand.length === 0) {
+                u.done = true; u.msg = `${bot.name} won the UNO pot!`; u.color = 'var(--rose)'; break;
+              }
+              if (card.v === 'REV') u.dir *= -1;
+              if (card.v === 'SKIP') u.turn = (u.turn + u.dir + 4) % 4;
+              if (card.v === '+2') {
+                const nxt = (u.turn + u.dir + 4) % 4;
+                const drawTarget = nxt === 0 ? u.playerHand : u.bots[nxt - 1].hand;
+                drawTarget.push(u.deck.pop() || { c: 'R', v: '1' }, u.deck.pop() || { c: 'B', v: '2' });
+              }
+            } else {
+              bot.hand.push(u.deck.pop() || { c: 'G', v: '3' });
+              u.msg = `${bot.name} drew a card.`;
+            }
+            u.turn = (u.turn + u.dir + 4) % 4;
+          }
+          render();
+        }
+        const unoPlayBtn = el.closest('[data-uno-play]');
+        if (unoPlayBtn && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0) {
+          const u = casinoState.uno;
+          const idx = Number(unoPlayBtn.dataset.unoPlay);
+          const card = u.playerHand[idx];
+          if (!card || !canPlayUno(card, u.topCard, u.activeColor)) return;
+          u.playerHand.splice(idx, 1);
+          u.topCard = card;
+          if (u.playerHand.length === 0) {
+            u.done = true;
+            updateCurrentAccount(a => { a.balance = +(a.balance + u.pot).toFixed(2); });
+            recordCasinoLedger(0, u.pot);
+            u.msg = `🎉 UNO! You emptied your hand and won ${fmtMoney(u.pot)}!`;
+            u.color = 'var(--emerald)';
+            triggerCashRain(u.pot, 'UNO CHAMPION!');
+            render();
+            return;
+          }
+          if (card.c === 'W') {
+            u.pendingWild = true;
+            u.msg = 'Pick a Wild color!';
+            render();
+            return;
+          }
+          u.activeColor = card.c;
+          if (card.v === 'REV') u.dir *= -1;
+          if (card.v === 'SKIP') u.turn = (u.turn + u.dir + 4) % 4;
+          u.turn = (u.turn + u.dir + 4) % 4;
+          advanceUnoBots(u);
+          return;
+        }
+        const unoWildBtn = el.closest('[data-uno-wild-color]');
+        if (unoWildBtn && casinoState.uno && casinoState.uno.pendingWild) {
+          const u = casinoState.uno;
+          u.activeColor = unoWildBtn.dataset.unoWildColor;
+          u.pendingWild = false;
+          u.turn = (u.turn + u.dir + 4) % 4;
+          advanceUnoBots(u);
+          return;
+        }
+        if (el.closest('#unoDrawBtn') && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0) {
+          const u = casinoState.uno;
+          u.playerHand.push(u.deck.pop() || buildUnoDeck().pop());
+          u.msg = 'You drew a card.';
+          u.turn = (u.turn + u.dir + 4) % 4;
+          advanceUnoBots(u);
+          return;
+        }
+
         const adminAddBal = el.closest('[data-admin-add-bal]');
         if (adminAddBal && adminUnlocked) {
           const key = adminAddBal.dataset.adminAddBal;

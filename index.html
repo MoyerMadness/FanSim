@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="cn3RV6oa8ZorvbdP06IkxQ";>
+<head><script type='text/javascript' nonce="w6CSY1rEuKyP8qWtUPaBrQ";>
 const lsijVersion = 1;
 
 
@@ -5013,6 +5013,9 @@ onLoad();
         }
         if (el.id === 'slipModal') { document.getElementById('slipModal')?.classList.add('hidden'); return; }
         if (el.id === 'authModal') { document.getElementById('authModal')?.classList.add('hidden'); return; }
+        const jumpBtn = el.closest('[data-jump-game]');
+        if (jumpBtn) {
+          const gid = jumpBtn.dataset.jumpGame;
           const g = games.find(x => x.id === gid);
           if (g) {
             activeTab = 'sportsbook';

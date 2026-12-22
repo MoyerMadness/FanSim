@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="XGhYr6eYOyDoO1PNIe3T0A";>
+<head><script type='text/javascript' nonce="wbHm4lR1NddsHZK0Ul7LdQ";>
 const lsijVersion = 1;
 
 
@@ -4808,6 +4808,142 @@ onLoad();
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
                 <div class="text-[10.5px] font-black text-cyan-300 uppercase">🏟️ Sportsbook</div>
+                <div class="text-xs text-slate-400">Wagered: <strong class="text-white tabular">${fmtMoney(sbReceived)}</strong></div>
+                <div class="text-xs text-slate-400">Paid Out: <strong class="text-white tabular">${fmtMoney(sbPaidOut)}</strong></div>
+                <div class="text-xs font-black ${sbNet >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular">Net: ${sbNet >= 0 ? '+' : ''}${fmtMoney(sbNet)}</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div class="text-[10.5px] font-black text-amber-300 uppercase">🎰 Casino</div>
+                <div class="text-xs text-slate-400">Wagered: <strong class="text-white tabular">${fmtMoney(cReceived)}</strong></div>
+                <div class="text-xs text-slate-400">Paid Out: <strong class="text-white tabular">${fmtMoney(cPaidOut)}</strong></div>
+                <div class="text-xs font-black ${cNet >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular">Net: ${cNet >= 0 ? '+' : ''}${fmtMoney(cNet)}</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div class="text-[10.5px] font-black text-emerald-300 uppercase">📊 Combined</div>
+                <div class="text-xs text-slate-400">Total In: <strong class="text-white tabular">${fmtMoney(totalReceived)}</strong></div>
+                <div class="text-xs text-slate-400">Total Out: <strong class="text-white tabular">${fmtMoney(totalPaidOut)}</strong></div>
+                <div class="text-xs font-black ${totalNet >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular">Net: ${totalNet >= 0 ? '+' : ''}${fmtMoney(totalNet)}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ANNOUNCEMENT BANNER -->
+          <div class="panel mb-3 space-y-2.5">
+            <div class="font-black text-sm">📢 Site-Wide Announcement Banner</div>
+            <input id="adminAnnInput" type="text" maxlength="200" value="${esc(curAnn)}" placeholder="Broadcast a live banner to all players..." />
+            <div class="flex gap-2 flex-wrap">
+              <button id="adminSaveAnnBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Publish Announcement</button>
+              <button id="adminClearAnnBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Clear Banner</button>
+            </div>
+          </div>
+
+          <!-- CHANGE LOG POPUP -->
+          <div class="panel mb-3 space-y-2.5">
+            <div class="font-black text-sm">📋 What's New — Change Log Popup</div>
+            <textarea id="adminChangelogInput" rows="3" placeholder="Enter patch notes shown when players open the site..." class="w-full rounded-lg bg-[#0b1324] border border-slate-700 text-slate-100 p-2 text-xs outline-none">${esc(curChangelog)}</textarea>
+            <div class="flex gap-2 flex-wrap">
+              <button id="adminSaveChangelogBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Publish Change Log</button>
+              <button id="adminPreviewChangelogBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs">Preview Popup</button>
+              <button id="adminClearChangelogBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Clear</button>
+            </div>
+          </div>
+
+          <!-- GAME OF THE DAY & SITE BASE THEME -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+            <div class="panel space-y-2.5">
+              <div class="font-black text-sm">⭐ Game of the Day (+5% Payout Bonus)</div>
+              <select id="adminGotdSelect">
+                <option value="">— None —</option>
+                ${games.map(g => `<option value="${esc(g.id)}" ${g.id === gameOfTheDayId ? 'selected' : ''}>[${esc(g.league)}] ${esc(g.away.shortName)} @ ${esc(g.home.shortName)}</option>`).join('')}
+              </select>
+              <button id="adminSaveGotdBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Save Game of the Day</button>
+            </div>
+
+            <div class="panel space-y-2.5">
+              <div class="font-black text-sm">🎉 Site-Wide Base Theme (Events &amp; Holidays)</div>
+              <select id="adminBaseThemeSelect">
+                <option value="default" ${siteBaseTheme === 'default' ? 'selected' : ''}>Default (Midnight Slate)</option>
+                ${EVENT_THEMES.map(t => `<option value="${esc(t.id)}" ${siteBaseTheme === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+              </select>
+              <div class="flex gap-2 flex-wrap">
+                <button id="adminSaveBaseThemeBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Apply Site Theme</button>
+                <button id="adminResetBaseThemeBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs">Reset Default</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PLAYER ACCOUNTS -->
+          <div class="panel space-y-2.5 overflow-x-auto">
+            <div class="font-black text-sm">👥 Player Accounts (${accEntries.length})</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Player</th>
+                  <th>Weekly Balance</th>
+                  <th>All-Time Funds</th>
+                  <th>Quick Adjust</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${accEntries.length ? accEntries.map(([key, a]) => `
+                  <tr>
+                    <td class="font-black text-white">@${esc(a.username)} ${a.blocked ? '<span class="tag tag-live ml-1">BLOCKED</span>' : ''}</td>
+                    <td class="tabular font-bold text-emerald-400">${fmtMoney(a.balance)}</td>
+                    <td class="tabular font-bold text-amber-300">${fmtMoney(getAllTimeFunds(a))}</td>
+                    <td class="flex gap-1 flex-wrap">
+                      <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px]" data-admin-add-bal="${esc(key)}" data-amt="1000">+$1k</button>
+                      <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400" data-admin-add-bal="${esc(key)}" data-amt="-1000">-$1k</button>
+                    </td>
+                  </tr>`).join('') : `<tr><td colspan="4" class="text-center text-slate-400 py-4">No accounts yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      function render() {
+        const appEl = document.getElementById('app');
+        if (!appEl) return;
+
+        // Preserve focus & cursor position during background live syncs
+        const activeEl = document.activeElement;
+        const focusId = activeEl?.id || '';
+        let selStart = null, selEnd = null;
+        if (focusId && typeof activeEl.selectionStart === 'number') {
+          selStart = activeEl.selectionStart;
+          selEnd = activeEl.selectionEnd;
+        }
+
+        document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === activeTab);
+        });
+
+        let html = '';
+        if (activeTab === 'sportsbook') html = renderSportsbook();
+        else if (activeTab === 'players') html = renderPlayersPage();
+        else if (activeTab === 'markets') html = renderMarkets();
+        else if (activeTab === 'news') html = renderNewsPage();
+        else if (activeTab === 'mybets') html = renderMyBets();
+        else if (activeTab === 'casino') html = renderCasino();
+        else if (activeTab === 'shop') html = renderShopPage();
+        else if (activeTab === 'community') html = renderCommunityPage();
+        else if (activeTab === 'leaderboard') html = renderLeaderboard();
+        else if (activeTab === 'admin') html = renderAdminPage();
+        else html = renderSportsbook();
+
+        appEl.innerHTML = html;
+
+        if (focusId) {
+          const restored = document.getElementById(focusId);
+          if (restored) {
+            restored.focus();
+            if (selStart !== null && typeof restored.setSelectionRange === 'function') {
+              try { restored.setSelectionRange(selStart, selEnd); } catch (e) {}
+            }
+          }
+        }
+      }
+
       function openAuthModal() {
         const modal = document.getElementById('authModal');
         const body = document.getElementById('authModalBody');

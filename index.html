@@ -1,300 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="IOOJrjwJvDr1C_LtqATj9A";>
-const lsijVersion = 1;
-
-
-
-class Flags {
-	constructor(url, terms) {
-		this.url = url;
-		this.matched = {};
-
-		this.terms = [];
-		terms.forEach((term) => {
-			let s = term.replace(/[\]{}?^$().*\\+|[]/g, '\\$&');
-			s = s.replace(/\\\*/g, '.*');
-			s = s.replace(/\\\?/g, '.');
-			let regex = new RegExp('\\b' + s + '\\b', 'gi');
-
-			this.terms.push({term: term, regex: regex});
-		});
-	}
-
-	report(flags) {
-		if (!flags.length) {
-			return;
-		}
-		console.debug('[LS Filter] sending -> ', flags);
-
-		const xhr = new XMLHttpRequest();
-		xhr.open('POST', document.location.origin + '/089d1bfdb4e54328a59574fb7ac4e473b32134ed9982a399929388d97e08f2dd/log_flag', true);
-		xhr.send(JSON.stringify({
-			url: this.url.href,
-			flags: flags,
-			at_epoch_ms: Date.now()
-		}));
-	}
-
-	matchTerms(input) {
-		const matches = [];
-		this.terms.forEach((term) => {
-			if (this.matched[term.term]) {
-				return;
-			}
-
-			const hits = input.match(term.regex);
-			if (!hits || !hits.length) {
-				return;
-			}
-
-			this.matched[term.term] = hits.length;
-			matches.push([term.term, hits.length]);
-		});
-
-		return matches;
-	}
-
-	scanIntentValue(value) {
-		const matches = this.matchTerms(value);
-		const changes = [];
-
-		matches.forEach((match) => {
-			match[2] = true; // mark as user entered
-			changes.push(match);
-		});
-
-		if (changes.length) {
-			this.report(changes);
-		}
-	}
-
-	scanIntentValues(values) {
-		values.forEach((value) => {
-			this.scanIntentValue(value);
-		});
-	}
-
-	scanIntentEvent(event) {
-		switch (event.target.tagName.toLowerCase()) {
-		case 'input':
-			let type = event.target.type || 'text';
-			type = type.toLowerCase();
-
-			// Dont scan password fields
-			if (type === 'password') {
-				return;
-			}
-
-			this.scanIntentValue(event.target.value);
-			break;
-
-		case 'textarea':
-			this.scanIntentValue(event.target.value);
-			break;
-
-		}
-	}
-
-	scanIntent() {
-		if (typeof(gatherIntent) === 'function') {
-			const intent = gatherIntent();
-			if (intent.length) {
-				this.scanIntentValues(intent);
-			}
-		}
-	}
-
-	onChange(event) {
-		this.scanIntentEvent(event);
-	}
-
-	onKeyup(event) {
-		this.scanIntentEvent(event);
-	}
-
-	bindDOM() {
-		document.addEventListener('change', this.onChange.bind(this));
-		document.addEventListener('keyup', this.onKeyup.bind(this));
-		setInterval(() => {
-			this.scanIntent();
-		}, 1000);
-	}
-}
-
-function initFlagScanning() {
-	const xhr = new XMLHttpRequest();
-	xhr.open('POST', document.location.origin + '/089d1bfdb4e54328a59574fb7ac4e473b32134ed9982a399929388d97e08f2dd/get_flags', false);
-	xhr.send(JSON.stringify({}));
-	
-	let terms = [];
-	if (xhr.status === 200) {
-		try {
-			terms = JSON.parse(xhr.responseText);
-		} catch (e) {
-			console.error('[LS Filter] failed to parse flagged terms:', e);
-		}
-	}
-
-	if (!terms.length) {
-		return;
-	}
-
-	console.debug('[LS Filter] init flag scanning');
-	const a = document.createElement('A');
-	a.href = window.location.href;
-	const flags = new Flags(a, terms);
-
-	
-	console.debug('[LS Filter] flagging intent');
-
-	if (typeof(initGatherIntent) === 'function') {
-		initGatherIntent();
-	}
-	flags.bindDOM();
-	
-};
-
-initFlagScanning();
-
-
-
-const blockImg = "/089d1bfdb4e54328a59574fb7ac4e473b32134ed9982a399929388d97e08f2dd/blocked-image-search.png";
-
-let hardBlockPolicy;
-
-function scoreUrl(body, callback) {
-  const xhr = new XMLHttpRequest();
-  const checkUrl = document.location.origin + '/089d1bfdb4e54328a59574fb7ac4e473b32134ed9982a399929388d97e08f2dd/log';
-  xhr.open('POST', checkUrl, true);
-  xhr.send(JSON.stringify(body));
-  xhr.onreadystatechange = function () {
-    if (xhr.readyState === 4) { // Request completed
-      if (this.status === 200 && xhr.responseText) {
-        try {
-          const score = JSON.parse(xhr.responseText);
-          if (callback) {
-            callback(score);
-          } else {
-            console.log('[LS Filter] score ->', score.allow);
-            if (score.redirect) {
-              window.location.href = score.redirect;
-              hardBlock();
-            } else if (score.reason === 'teacher_override' && score.classroomActive) {
-              startClassroomActivePoll(window.location.href);
-            }
-          }
-        } catch (err) {
-          console.error('[LS Filter] error parsing score response ->', err);
-          if (callback) {
-            callback({ allow: 'error', error: err.message });
-          }
-        }
-      } else {
-        // HTTP error or empty response
-        console.error('[LS Filter] score request failed ->', this.status, xhr.statusText);
-        if (callback) {
-          callback({ allow: 'error', error: `HTTP ${this.status}` });
-        }
-      }
-    }
-  };
-  
-  // Handle network errors
-  xhr.onerror = function() {
-    console.error('[LS Filter] score request network error');
-    if (callback) {
-      callback({ allow: 'error', error: 'network error' });
-    }
-  };
-  
-  // Handle timeout
-  xhr.ontimeout = function() {
-    console.error('[LS Filter] score request timeout');
-    if (callback) {
-      callback({ allow: 'error', error: 'timeout' });
-    }
-  };
-}
-
-function getHardBlockPolicy() {
-  if (typeof(trustedTypes) !== 'undefined' && !hardBlockPolicy) {
-    hardBlockPolicy = trustedTypes.createPolicy('hardBlock', {
-      createHTML: (string) => string
-    });
-  }
-  return hardBlockPolicy;
-}
-
-function hardBlock() {
-  pauseVideo();
-  const stopInt = setInterval(pauseVideo, 500);
-  setTimeout(() => {
-    const policy = getHardBlockPolicy();
-    if (policy) {
-      document.body.innerHTML = policy.createHTML(`<img src="${blockImg}" style="width: 100%; height: 100%">`);
-    } else {
-      document.body.innerHTML = `<img src="${blockImg}" style="width: 100%; height: 100%">`;
-    }
-    clearInterval(stopInt);
-  }, 3000)
-}
-
-function pauseVideo() {
-  const ea = document.getElementsByTagName('video');
-  if (ea.length == 0) { return; }
-  for (i in ea) {
-    if (typeof(ea[i].pause) !== 'function') { continue; }
-    console.debug('[LS Filter] paused ->', ea[i].paused);
-    if (!ea[i].paused) {
-      console.debug('[LS Filter] pause video');
-      ea[i].pause();
-    }
-    const e = ea[i].closest('ytd-channel-video-player-renderer');
-    if (e && e.style.display !== 'none') {
-      console.debug('[LS Filter] hide autoplay container');
-      e.style.display = 'none';
-    }
-  }
-}
-
-function startClassroomActivePoll(pageUrl) {
-  console.log('[LS Filter] classroom active — polling for allow removal');
-  const host = new URL(pageUrl).hostname;
-  const checkUrl = document.location.origin + '/089d1bfdb4e54328a59574fb7ac4e473b32134ed9982a399929388d97e08f2dd/classroomActiveCheck';
-  const interval = setInterval(function() {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', checkUrl, true);
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    xhr.onreadystatechange = function() {
-      if (xhr.readyState === 4 && xhr.status === 200) {
-        try {
-          const resp = JSON.parse(xhr.responseText);
-          if (!resp.active) {
-            console.log('[LS Filter] classroom allow removed — rescoring');
-            clearInterval(interval);
-            window.location.href = pageUrl;
-          }
-        } catch (e) {
-          console.error('[LS Filter] error parsing classroom active check ->', e);
-        }
-      }
-    };
-    xhr.send(JSON.stringify({ host: host }));
-  }, 5000);
-}
-
-function onLoad() {
-  console.log('[LS Filter] loaded');
-  if (window.top === window.self) {
-    console.log('[LS Filter] top window: ' + window.location.href);
-    scoreUrl({ url: window.location.href }, false);
-  }
-}
-
-onLoad();
-
-</script>
+<head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>FanSim — Live Sportsbook & Markets</title>
@@ -636,25 +342,86 @@ onLoad();
     body.has-custom-theme {
       background-color: var(--theme-bg, var(--bg)) !important;
       background-image:
-        radial-gradient(ellipse 85% 55% at 12% -10%, var(--theme-glow-1, rgba(16, 185, 129, 0.28)), transparent 62%),
-        radial-gradient(ellipse 75% 50% at 90% 5%, var(--theme-glow-2, rgba(6, 182, 212, 0.24)), transparent 58%) !important;
+        radial-gradient(ellipse 90% 55% at 12% -10%, var(--theme-glow-1, rgba(16, 185, 129, 0.38)), transparent 62%),
+        radial-gradient(ellipse 80% 50% at 90% 5%, var(--theme-glow-2, rgba(6, 182, 212, 0.30)), transparent 58%),
+        radial-gradient(ellipse 70% 45% at 50% 110%, var(--theme-glow-1, rgba(16, 185, 129, 0.22)), transparent 60%) !important;
     }
     body.has-custom-theme header {
-      background: var(--theme-header, rgba(5, 8, 17, 0.92)) !important;
-      border-bottom-color: var(--theme-border, rgba(100, 116, 139, 0.45)) !important;
+      background: var(--theme-header, rgba(5, 8, 17, 0.94)) !important;
+      border-bottom-color: var(--theme-border, rgba(100, 116, 139, 0.58)) !important;
+    }
+    body.has-custom-theme nav {
+      border-top-color: var(--theme-border, rgba(100, 116, 139, 0.35)) !important;
+    }
+    body.has-custom-theme .ticker-wrap {
+      background: linear-gradient(90deg, var(--theme-header, rgba(6, 13, 27, 0.96)), var(--theme-card-1, rgba(11, 22, 42, 0.96))) !important;
+      border-bottom-color: var(--theme-border, rgba(51, 65, 85, 0.6)) !important;
+    }
+    body.has-custom-theme .ticker-item {
+      border-right-color: var(--theme-border, rgba(51, 65, 85, 0.45)) !important;
     }
     body.has-custom-theme .panel,
-    body.has-custom-theme .game-card {
+    body.has-custom-theme .game-card,
+    body.has-custom-theme .modal-card {
       background: linear-gradient(165deg, var(--theme-card-1, rgba(24, 37, 66, 0.92)), var(--theme-card-2, rgba(10, 17, 32, 0.96))) !important;
-      border-color: var(--theme-border, rgba(100, 116, 139, 0.42)) !important;
+      border-color: var(--theme-border, rgba(100, 116, 139, 0.55)) !important;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), 0 0 22px var(--theme-glow-1, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    }
+    body.has-custom-theme .game-card:hover {
+      border-color: var(--theme-accent-1, #22d3ee) !important;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.56), 0 0 26px var(--theme-glow-2, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    }
+    body.has-custom-theme .odds-btn {
+      background: linear-gradient(180deg, var(--theme-card-1, rgba(19, 31, 56, 0.96)), var(--theme-card-2, rgba(9, 16, 31, 0.98))) !important;
+      border-color: var(--theme-border, rgba(71, 85, 105, 0.65)) !important;
+    }
+    body.has-custom-theme .odds-btn:hover:not(:disabled) {
+      border-color: var(--theme-accent-2, #06b6d4) !important;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.42), 0 0 14px var(--theme-glow-2, rgba(6, 182, 212, 0.25)) !important;
+    }
+    body.has-custom-theme .odds-btn.selected {
+      background: linear-gradient(180deg, var(--theme-glow-1, rgba(16, 185, 129, 0.34)), var(--theme-glow-2, rgba(5, 150, 105, 0.22))) !important;
+      border-color: var(--theme-accent-1, #10b981) !important;
+      box-shadow: 0 6px 16px var(--theme-glow-1, rgba(16, 185, 129, 0.24)), 0 0 0 1px var(--theme-accent-1, #10b981) !important;
+    }
+    body.has-custom-theme .ghost-btn,
+    body.has-custom-theme .pill-btn {
+      background: linear-gradient(180deg, var(--theme-card-1, rgba(22, 34, 60, 0.95)), var(--theme-card-2, rgba(12, 20, 38, 0.95))) !important;
+      border-color: var(--theme-border, rgba(71, 85, 105, 0.65)) !important;
+    }
+    body.has-custom-theme .ghost-btn:hover,
+    body.has-custom-theme .pill-btn:hover {
+      border-color: var(--theme-accent-2, #06b6d4) !important;
+    }
+    body.has-custom-theme .pill-btn.active {
+      background: linear-gradient(135deg, var(--theme-accent-1, #22d3ee), var(--theme-accent-2, #06b6d4)) !important;
+      border-color: var(--theme-accent-1, #67e8f9) !important;
+      color: var(--theme-btn-text, #ffffff) !important;
     }
     body.has-custom-theme .primary-btn {
       background: linear-gradient(135deg, var(--theme-accent-1, #34d399), var(--theme-accent-2, #06b6d4)) !important;
+      border-color: var(--theme-accent-1, #6ee7b7) !important;
       color: var(--theme-btn-text, #031511) !important;
+      box-shadow: 0 6px 18px var(--theme-glow-1, rgba(16, 185, 129, 0.32)), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
     }
     body.has-custom-theme .nav-btn.active {
       background: linear-gradient(135deg, var(--theme-glow-1, rgba(16,185,129,0.28)), var(--theme-glow-2, rgba(6,182,212,0.24))) !important;
       border-color: var(--theme-accent-1, #34d399) !important;
+    }
+    body.has-custom-theme input,
+    body.has-custom-theme select,
+    body.has-custom-theme textarea {
+      background: var(--theme-header, #0b1324) !important;
+      border-color: var(--theme-border, rgba(71, 85, 105, 0.65)) !important;
+    }
+    body.has-custom-theme input:focus,
+    body.has-custom-theme select:focus,
+    body.has-custom-theme textarea:focus {
+      border-color: var(--theme-accent-2, #06b6d4) !important;
+    }
+    body.has-custom-theme th,
+    body.has-custom-theme td {
+      border-bottom-color: var(--theme-border, rgba(30, 41, 59, 0.6)) !important;
     }
   </style>
 </head>
@@ -1304,40 +1071,139 @@ onLoad();
         { id: 'forest', cat: 'CLASSIC', name: 'Emerald Forest', cost: 15000, desc: 'Lush green casino felt aesthetic.', c1: '#34d399', c2: '#059669', bg: '#030f09' },
         { id: 'violet', cat: 'CLASSIC', name: 'Royal Violet', cost: 25000, desc: 'Electric purple high-roller theme.', c1: '#c084fc', c2: '#7c3aed', bg: '#0b0418' },
         { id: 'gold', cat: 'CLASSIC', name: 'Gold Rush', cost: 50000, desc: 'Luxury amber & gold prestige theme.', c1: '#fbbf24', c2: '#d97706', bg: '#110b02' },
+        { id: 'vicecity', cat: 'CLASSIC', name: '🌴 Vice City (GTA 6)', cost: 35000, desc: 'Neon pink, sunset orange & Vice blue.', c1: '#f242b2', c2: '#de8c3e', bg: '#110618' },
 
-        // NFL Themes
-        { id: 'nfl_phi', cat: 'NFL', name: '🦅 Eagles', cost: 20000, desc: 'Midnight Green & Silver', c1: '#004c54', c2: '#a5acaf', bg: '#021214' },
-        { id: 'nfl_kc', cat: 'NFL', name: '🏈 Chiefs', cost: 20000, desc: 'Arrowhead Red & Gold', c1: '#e31837', c2: '#ffb81c', bg: '#170306' },
+        // NFL Themes (All 32 Teams)
+        { id: 'nfl_ari', cat: 'NFL', name: '🏈 Cardinals', cost: 20000, desc: 'Cardinal Red & Black', c1: '#97233f', c2: '#ffb612', bg: '#140307' },
+        { id: 'nfl_atl', cat: 'NFL', name: '🏈 Falcons', cost: 20000, desc: 'Falcon Red & Black', c1: '#a71930', c2: '#a5acaf', bg: '#140205' },
+        { id: 'nfl_bal', cat: 'NFL', name: '🐦 Ravens', cost: 20000, desc: 'Purple & Gold', c1: '#6d28d9', c2: '#f59e0b', bg: '#0b0417' },
+        { id: 'nfl_buf', cat: 'NFL', name: '🦬 Bills', cost: 20000, desc: 'Royal Blue & Red', c1: '#00338d', c2: '#c60c30', bg: '#02091c' },
+        { id: 'nfl_car', cat: 'NFL', name: '🏈 Panthers', cost: 20000, desc: 'Carolina Blue & Black', c1: '#0085ca', c2: '#bfc0bf', bg: '#020e17' },
+        { id: 'nfl_chi', cat: 'NFL', name: '🐻 Bears', cost: 20000, desc: 'Navy & Bears Orange', c1: '#c83803', c2: '#1d4ed8', bg: '#050814' },
+        { id: 'nfl_cin', cat: 'NFL', name: '🐯 Bengals', cost: 20000, desc: 'Bengals Orange & Black', c1: '#fb4f14', c2: '#e2e8f0', bg: '#160702' },
+        { id: 'nfl_cle', cat: 'NFL', name: '🏈 Browns', cost: 20000, desc: 'Brown & Orange', c1: '#ff3c00', c2: '#7c4d2e', bg: '#140602' },
         { id: 'nfl_dal', cat: 'NFL', name: '⭐ Cowboys', cost: 20000, desc: 'Navy & Metallic Silver', c1: '#041e42', c2: '#869397', bg: '#020a16' },
+        { id: 'nfl_den', cat: 'NFL', name: '🐴 Broncos', cost: 20000, desc: 'Broncos Orange & Navy', c1: '#fb4f14', c2: '#1e3a8a', bg: '#050914' },
+        { id: 'nfl_det', cat: 'NFL', name: '🦁 Lions', cost: 20000, desc: 'Honolulu Blue & Silver', c1: '#0076b6', c2: '#b0b7bc', bg: '#020f1a' },
+        { id: 'nfl_gb', cat: 'NFL', name: '🧀 Packers', cost: 20000, desc: 'Lambeau Green & Gold', c1: '#203731', c2: '#ffb612', bg: '#050e0b' },
+        { id: 'nfl_hou', cat: 'NFL', name: '🐂 Texans', cost: 20000, desc: 'Deep Steel Blue & Liberty Red', c1: '#a71930', c2: '#0085ca', bg: '#040914' },
+        { id: 'nfl_ind', cat: 'NFL', name: '🐴 Colts', cost: 20000, desc: 'Speed Blue & White', c1: '#002c5f', c2: '#e2e8f0', bg: '#020a18' },
+        { id: 'nfl_jax', cat: 'NFL', name: '🐆 Jaguars', cost: 20000, desc: 'Teal & Gold', c1: '#006778', c2: '#d7a22a', bg: '#021216' },
+        { id: 'nfl_kc', cat: 'NFL', name: '🏈 Chiefs', cost: 20000, desc: 'Arrowhead Red & Gold', c1: '#e31837', c2: '#ffb81c', bg: '#170306' },
+        { id: 'nfl_lv', cat: 'NFL', name: '🏴‍☠️ Raiders', cost: 20000, desc: 'Silver & Black', c1: '#a5acaf', c2: '#e2e8f0', bg: '#07080a' },
+        { id: 'nfl_lac', cat: 'NFL', name: '⚡ Chargers', cost: 20000, desc: 'Powder Blue & Gold', c1: '#0080c6', c2: '#ffc20e', bg: '#02101a' },
+        { id: 'nfl_lar', cat: 'NFL', name: '🐏 Rams', cost: 20000, desc: 'Rams Royal & Sol Gold', c1: '#003594', c2: '#ffa300', bg: '#020a1c' },
+        { id: 'nfl_mia', cat: 'NFL', name: '🐬 Dolphins', cost: 20000, desc: 'Aqua & Coral Orange', c1: '#008e97', c2: '#fc4c02', bg: '#021214' },
+        { id: 'nfl_min', cat: 'NFL', name: '🏈 Vikings', cost: 20000, desc: 'Vikings Purple & Gold', c1: '#4f2683', c2: '#ffc62f', bg: '#0c0518' },
+        { id: 'nfl_ne', cat: 'NFL', name: '🏈 Patriots', cost: 20000, desc: 'Patriots Navy & Red', c1: '#002244', c2: '#c60c30', bg: '#030814' },
+        { id: 'nfl_no', cat: 'NFL', name: '⚜️ Saints', cost: 20000, desc: 'Old Gold & Black', c1: '#d3bc8d', c2: '#f8fafc', bg: '#0d0b06' },
+        { id: 'nfl_nyg', cat: 'NFL', name: '🏈 Giants', cost: 20000, desc: 'Giant Blue & Red', c1: '#0b2265', c2: '#a71930', bg: '#03081a' },
+        { id: 'nfl_nyj', cat: 'NFL', name: '✈️ Jets', cost: 20000, desc: 'Gotham Green & White', c1: '#125740', c2: '#e2e8f0', bg: '#02120d' },
+        { id: 'nfl_phi', cat: 'NFL', name: '🦅 Eagles', cost: 20000, desc: 'Midnight Green & Silver', c1: '#004c54', c2: '#a5acaf', bg: '#021214' },
         { id: 'nfl_pit', cat: 'NFL', name: '🏈 Steelers', cost: 20000, desc: 'Black & Pittsburgh Gold', c1: '#ffb612', c2: '#a5acaf', bg: '#0a0903' },
         { id: 'nfl_sf', cat: 'NFL', name: '🏈 49ers', cost: 20000, desc: 'Scarlet & Championship Gold', c1: '#aa0000', c2: '#b3995d', bg: '#140202' },
-        { id: 'nfl_buf', cat: 'NFL', name: '🦬 Bills', cost: 20000, desc: 'Royal Blue & Red', c1: '#00338d', c2: '#c60c30', bg: '#02091c' },
-        { id: 'nfl_bal', cat: 'NFL', name: '🐦 Ravens', cost: 20000, desc: 'Purple & Gold', c1: '#6d28d9', c2: '#f59e0b', bg: '#0b0417' },
-        { id: 'nfl_gb', cat: 'NFL', name: '🧀 Packers', cost: 20000, desc: 'Lambeau Green & Gold', c1: '#203731', c2: '#ffb612', bg: '#050e0b' },
-        { id: 'nfl_det', cat: 'NFL', name: '🦁 Lions', cost: 20000, desc: 'Honolulu Blue & Silver', c1: '#0076b6', c2: '#b0b7bc', bg: '#020f1a' },
+        { id: 'nfl_sea', cat: 'NFL', name: '🏈 Seahawks', cost: 20000, desc: 'College Navy & Action Green', c1: '#69be28', c2: '#002244', bg: '#040e14' },
+        { id: 'nfl_tb', cat: 'NFL', name: '🏴‍☠️ Buccaneers', cost: 20000, desc: 'Buccaneer Red & Pewter', c1: '#d50a0a', c2: '#b1babf', bg: '#160303' },
+        { id: 'nfl_ten', cat: 'NFL', name: '⚔️ Titans', cost: 20000, desc: 'Titans Blue & Red', c1: '#4b92db', c2: '#c8102e', bg: '#030b18' },
+        { id: 'nfl_was', cat: 'NFL', name: '🏈 Commanders', cost: 20000, desc: 'Burgundy & Gold', c1: '#5a1414', c2: '#ffb612', bg: '#120303' },
 
-        // NBA Themes
-        { id: 'nba_phi', cat: 'NBA', name: '🔔 76ers', cost: 20000, desc: 'Philly Blue & Red', c1: '#006bb6', c2: '#ed174c', bg: '#020e1c' },
-        { id: 'nba_lal', cat: 'NBA', name: '🏀 Lakers', cost: 20000, desc: 'Showtime Purple & Gold', c1: '#7e22ce', c2: '#facc15', bg: '#0f051c' },
+        // NBA Themes (All 30 Teams)
+        { id: 'nba_atl', cat: 'NBA', name: '🦅 Hawks', cost: 20000, desc: 'Torch Red & Volt', c1: '#e03a3e', c2: '#c1d32f', bg: '#160405' },
         { id: 'nba_bos', cat: 'NBA', name: '☘️ Celtics', cost: 20000, desc: 'Boston Green & White', c1: '#007a33', c2: '#ba9653', bg: '#021208' },
-        { id: 'nba_gsw', cat: 'NBA', name: '🏀 Warriors', cost: 20000, desc: 'Golden State Blue & Gold', c1: '#1d428a', c2: '#ffc72c', bg: '#030b1c' },
-        { id: 'nba_mia', cat: 'NBA', name: '🔥 Heat', cost: 20000, desc: 'Miami Red & Amber', c1: '#98002e', c2: '#f9a01b', bg: '#160208' },
+        { id: 'nba_bkn', cat: 'NBA', name: '🏀 Nets', cost: 20000, desc: 'Brooklyn Black & White', c1: '#94a3b8', c2: '#f8fafc', bg: '#07080a' },
+        { id: 'nba_cha', cat: 'NBA', name: '🐝 Hornets', cost: 20000, desc: 'Buzz Teal & Purple', c1: '#00788c', c2: '#1d1160', bg: '#030e17' },
         { id: 'nba_chi', cat: 'NBA', name: '🐂 Bulls', cost: 20000, desc: 'Chicago Red & Black', c1: '#ce1141', c2: '#e2e8f0', bg: '#160207' },
+        { id: 'nba_cle', cat: 'NBA', name: '⚔️ Cavaliers', cost: 20000, desc: 'Wine & Gold', c1: '#860038', c2: '#fdbb30', bg: '#13020a' },
+        { id: 'nba_dal', cat: 'NBA', name: '🐴 Mavericks', cost: 20000, desc: 'Royal Blue & Silver', c1: '#00538c', c2: '#b8c4ca', bg: '#020c18' },
+        { id: 'nba_den', cat: 'NBA', name: '⛏️ Nuggets', cost: 20000, desc: 'Midnight Blue & Sunshine Gold', c1: '#fec524', c2: '#1d428a', bg: '#050a18' },
+        { id: 'nba_det', cat: 'NBA', name: '🏀 Pistons', cost: 20000, desc: 'Piston Red & Royal Blue', c1: '#c8102e', c2: '#1d42ba', bg: '#060918' },
+        { id: 'nba_gsw', cat: 'NBA', name: '🏀 Warriors', cost: 20000, desc: 'Golden State Blue & Gold', c1: '#1d428a', c2: '#ffc72c', bg: '#030b1c' },
+        { id: 'nba_hou', cat: 'NBA', name: '🚀 Rockets', cost: 20000, desc: 'Rocket Red & Silver', c1: '#ce1141', c2: '#c4ced4', bg: '#160207' },
+        { id: 'nba_ind', cat: 'NBA', name: '🏀 Pacers', cost: 20000, desc: 'Pacers Gold & Navy', c1: '#fdbb30', c2: '#002d62', bg: '#060a14' },
+        { id: 'nba_lac', cat: 'NBA', name: '🏀 Clippers', cost: 20000, desc: 'Clipper Red & Blue', c1: '#c8102e', c2: '#1d428a', bg: '#060814' },
+        { id: 'nba_lal', cat: 'NBA', name: '🏀 Lakers', cost: 20000, desc: 'Showtime Purple & Gold', c1: '#7e22ce', c2: '#facc15', bg: '#0f051c' },
+        { id: 'nba_mem', cat: 'NBA', name: '🐻 Grizzlies', cost: 20000, desc: 'Beale Street Blue & Gold', c1: '#5d76a9', c2: '#f5b112', bg: '#040a14' },
+        { id: 'nba_mia', cat: 'NBA', name: '🔥 Heat', cost: 20000, desc: 'Miami Red & Amber', c1: '#98002e', c2: '#f9a01b', bg: '#160208' },
+        { id: 'nba_mil', cat: 'NBA', name: '🦌 Bucks', cost: 20000, desc: 'Good Land Green & Cream', c1: '#00471b', c2: '#eee1c6', bg: '#021208' },
+        { id: 'nba_min', cat: 'NBA', name: '🐺 Timberwolves', cost: 20000, desc: 'Midnight Blue & Aurora Green', c1: '#236192', c2: '#78be20', bg: '#030d16' },
+        { id: 'nba_nop', cat: 'NBA', name: '🏀 Pelicans', cost: 20000, desc: 'Pelicans Navy & Gold', c1: '#b4975a', c2: '#85714d', bg: '#040914' },
         { id: 'nba_nyk', cat: 'NBA', name: '🏀 Knicks', cost: 20000, desc: 'Blue & Orange', c1: '#006bb6', c2: '#f58426', bg: '#020d1a' },
+        { id: 'nba_okc', cat: 'NBA', name: '⚡ Thunder', cost: 20000, desc: 'Thunder Blue & Sunset Orange', c1: '#007ac1', c2: '#ef3b24', bg: '#020f1a' },
+        { id: 'nba_orl', cat: 'NBA', name: '✨ Magic', cost: 20000, desc: 'Magic Blue & Silver', c1: '#0077c0', c2: '#c4ced4', bg: '#020f1a' },
+        { id: 'nba_phi', cat: 'NBA', name: '🔔 76ers', cost: 20000, desc: 'Philly Blue & Red', c1: '#006bb6', c2: '#ed174c', bg: '#020e1c' },
+        { id: 'nba_phx', cat: 'NBA', name: '☀️ Suns', cost: 20000, desc: 'Suns Purple & Orange', c1: '#e56020', c2: '#7e22ce', bg: '#120514' },
+        { id: 'nba_por', cat: 'NBA', name: '🏀 Trail Blazers', cost: 20000, desc: 'Blazer Red & Black', c1: '#e03a3e', c2: '#e2e8f0', bg: '#140304' },
+        { id: 'nba_sac', cat: 'NBA', name: '👑 Kings', cost: 20000, desc: 'Royal Purple & Silver', c1: '#5a2d81', c2: '#63727a', bg: '#0c0516' },
+        { id: 'nba_sas', cat: 'NBA', name: '🏀 Spurs', cost: 20000, desc: 'Fiesta Silver & Black', c1: '#c4ced4', c2: '#f8fafc', bg: '#08090c' },
+        { id: 'nba_tor', cat: 'NBA', name: '🦖 Raptors', cost: 20000, desc: 'Raptors Red & Black', c1: '#ce1141', c2: '#a1a1a4', bg: '#150207' },
+        { id: 'nba_uta', cat: 'NBA', name: '🎵 Jazz', cost: 20000, desc: 'Jazz Navy & Yellow', c1: '#f9a01b', c2: '#00471b', bg: '#070c14' },
+        { id: 'nba_was', cat: 'NBA', name: '🧙 Wizards', cost: 20000, desc: 'Wizards Red & Navy', c1: '#e31837', c2: '#002b5c', bg: '#080716' },
 
-        // MLB Themes
-        { id: 'mlb_phi', cat: 'MLB', name: '⚾ Phillies', cost: 20000, desc: 'Red & Powder Blue', c1: '#e81828', c2: '#002d72', bg: '#160305' },
-        { id: 'mlb_nyy', cat: 'MLB', name: '⚾ Yankees', cost: 20000, desc: 'Pinstripe Navy & Silver', c1: '#1c2f4a', c2: '#e2e8f0', bg: '#040912' },
-        { id: 'mlb_lad', cat: 'MLB', name: '⚾ Dodgers', cost: 20000, desc: 'Dodger Blue & Red', c1: '#005a9c', c2: '#ef3e42', bg: '#020c18' },
-        { id: 'mlb_bos', cat: 'MLB', name: '⚾ Red Sox', cost: 20000, desc: 'Fenway Red & Navy', c1: '#bd3039', c2: '#60a5fa', bg: '#140406' },
+        // MLB Themes (All 30 Teams)
+        { id: 'mlb_ari', cat: 'MLB', name: '🐍 Diamondbacks', cost: 20000, desc: 'Sedona Red & Teal', c1: '#a71930', c2: '#30ced8', bg: '#140306' },
         { id: 'mlb_atl', cat: 'MLB', name: '⚾ Braves', cost: 20000, desc: 'Atlanta Navy & Scarlet', c1: '#ce1141', c2: '#3b82f6', bg: '#0c0512' },
+        { id: 'mlb_bal', cat: 'MLB', name: '🐦 Orioles', cost: 20000, desc: 'Oriole Orange & Black', c1: '#df4601', c2: '#e2e8f0', bg: '#160702' },
+        { id: 'mlb_bos', cat: 'MLB', name: '⚾ Red Sox', cost: 20000, desc: 'Fenway Red & Navy', c1: '#bd3039', c2: '#60a5fa', bg: '#140406' },
         { id: 'mlb_chc', cat: 'MLB', name: '🐻 Cubs', cost: 20000, desc: 'Wrigley Blue & Red', c1: '#0e3386', c2: '#cc3433', bg: '#03081a' },
+        { id: 'mlb_chw', cat: 'MLB', name: '⚾ White Sox', cost: 20000, desc: 'South Side Silver & Black', c1: '#c4ced4', c2: '#f8fafc', bg: '#08090a' },
+        { id: 'mlb_cin', cat: 'MLB', name: '⚾ Reds', cost: 20000, desc: 'Reds Red & Black', c1: '#c6011f', c2: '#e2e8f0', bg: '#160205' },
+        { id: 'mlb_cle', cat: 'MLB', name: '⚾ Guardians', cost: 20000, desc: 'Guardian Red & Navy', c1: '#e31937', c2: '#1d4ed8', bg: '#0b0414' },
+        { id: 'mlb_col', cat: 'MLB', name: '⛰️ Rockies', cost: 20000, desc: 'Rockies Purple & Silver', c1: '#333366', c2: '#c4ced4', bg: '#090716' },
+        { id: 'mlb_det', cat: 'MLB', name: '🐯 Tigers', cost: 20000, desc: 'Old English D Navy & Orange', c1: '#fa4616', c2: '#1e3a8a', bg: '#060914' },
+        { id: 'mlb_hou', cat: 'MLB', name: '⭐ Astros', cost: 20000, desc: 'Astros Orange & Navy', c1: '#eb6e1f', c2: '#1e3a8a', bg: '#0c0814' },
+        { id: 'mlb_kc', cat: 'MLB', name: '👑 Royals', cost: 20000, desc: 'Royal Blue & Gold', c1: '#004687', c2: '#bd9b60', bg: '#020c18' },
+        { id: 'mlb_laa', cat: 'MLB', name: '😇 Angels', cost: 20000, desc: 'Angel Red & Silver', c1: '#ba0021', c2: '#c4ced4', bg: '#160206' },
+        { id: 'mlb_lad', cat: 'MLB', name: '⚾ Dodgers', cost: 20000, desc: 'Dodger Blue & Red', c1: '#005a9c', c2: '#ef3e42', bg: '#020c18' },
+        { id: 'mlb_mia', cat: 'MLB', name: '🐟 Marlins', cost: 20000, desc: 'Miami Blue & Caliente Red', c1: '#00a3e0', c2: '#ef3340', bg: '#02121a' },
+        { id: 'mlb_mil', cat: 'MLB', name: '⚾ Brewers', cost: 20000, desc: 'Brew Crew Navy & Yellow', c1: '#ffc52f', c2: '#12284b', bg: '#050a16' },
+        { id: 'mlb_min', cat: 'MLB', name: '⚾ Twins', cost: 20000, desc: 'Twins Navy & Scarlet', c1: '#d31145', c2: '#002b5c', bg: '#0b0514' },
+        { id: 'mlb_nym', cat: 'MLB', name: '⚾ Mets', cost: 20000, desc: 'Queens Blue & Orange', c1: '#002d72', c2: '#ff5910', bg: '#030816' },
+        { id: 'mlb_nyy', cat: 'MLB', name: '⚾ Yankees', cost: 20000, desc: 'Pinstripe Navy & Silver', c1: '#1c2f4a', c2: '#e2e8f0', bg: '#040912' },
+        { id: 'mlb_oak', cat: 'MLB', name: '🐘 Athletics', cost: 20000, desc: 'Kelly Green & Gold', c1: '#003831', c2: '#efb21e', bg: '#02120e' },
+        { id: 'mlb_phi', cat: 'MLB', name: '⚾ Phillies', cost: 20000, desc: 'Red & Powder Blue', c1: '#e81828', c2: '#002d72', bg: '#160305' },
+        { id: 'mlb_pit', cat: 'MLB', name: '🏴‍☠️ Pirates', cost: 20000, desc: 'Black & Pirate Gold', c1: '#fdb827', c2: '#e2e8f0', bg: '#0d0a02' },
+        { id: 'mlb_sd', cat: 'MLB', name: '⚾ Padres', cost: 20000, desc: 'Brown & Padre Gold', c1: '#ffc425', c2: '#7c5333', bg: '#0e0904' },
+        { id: 'mlb_sf', cat: 'MLB', name: '⚾ Giants', cost: 20000, desc: 'Bay Orange & Black', c1: '#fd5a1e', c2: '#e2e8f0', bg: '#160702' },
+        { id: 'mlb_sea', cat: 'MLB', name: '⚾ Mariners', cost: 20000, desc: 'Northwest Green & Navy', c1: '#005c5c', c2: '#c4ced4', bg: '#021212' },
+        { id: 'mlb_stl', cat: 'MLB', name: '🐦 Cardinals', cost: 20000, desc: 'Cardinal Red & Navy', c1: '#c41e3a', c2: '#0c2340', bg: '#160206' },
+        { id: 'mlb_tb', cat: 'MLB', name: '⚾ Rays', cost: 20000, desc: 'Rays Navy & Columbia Blue', c1: '#8fbce6', c2: '#092c5c', bg: '#030b18' },
+        { id: 'mlb_tex', cat: 'MLB', name: '⚾ Rangers', cost: 20000, desc: 'Texas Blue & Red', c1: '#003278', c2: '#c0111f', bg: '#020918' },
+        { id: 'mlb_tor', cat: 'MLB', name: '🐦 Blue Jays', cost: 20000, desc: 'Blue Jays Royal & Red', c1: '#134a8e', c2: '#e8291c', bg: '#020c1a' },
+        { id: 'mlb_wsh', cat: 'MLB', name: '⚾ Nationals', cost: 20000, desc: 'Curly W Red & Navy', c1: '#ab0003', c2: '#14225a', bg: '#140307' },
 
-        // NHL Themes
+        // NHL Themes (All 32 Teams)
+        { id: 'nhl_ana', cat: 'NHL', name: '🦆 Ducks', cost: 20000, desc: 'Ducks Orange & Gold', c1: '#f47a38', c2: '#b9975b', bg: '#160902' },
+        { id: 'nhl_bos', cat: 'NHL', name: '🐻 Bruins', cost: 20000, desc: 'Black & Bruins Gold', c1: '#ffb81c', c2: '#f8fafc', bg: '#0b0902' },
+        { id: 'nhl_buf', cat: 'NHL', name: '⚔️ Sabres', cost: 20000, desc: 'Royal Blue & Gold', c1: '#003087', c2: '#ffb81c', bg: '#020a1c' },
+        { id: 'nhl_cgy', cat: 'NHL', name: '🔥 Flames', cost: 20000, desc: 'Flaming C Red & Gold', c1: '#d2001c', c2: '#f1be48', bg: '#160205' },
+        { id: 'nhl_car', cat: 'NHL', name: '🌀 Hurricanes', cost: 20000, desc: 'Cane Red & Black', c1: '#cc0000', c2: '#e2e8f0', bg: '#150202' },
+        { id: 'nhl_chi', cat: 'NHL', name: '🏒 Blackhawks', cost: 20000, desc: 'Blackhawks Red & Black', c1: '#cf0a2c', c2: '#e2e8f0', bg: '#160206' },
+        { id: 'nhl_col', cat: 'NHL', name: '🏔️ Avalanche', cost: 20000, desc: 'Burgundy & Steel Blue', c1: '#6f263d', c2: '#236192', bg: '#10040c' },
+        { id: 'nhl_cbj', cat: 'NHL', name: '🏒 Blue Jackets', cost: 20000, desc: 'Union Blue & Red', c1: '#002654', c2: '#ce1126', bg: '#020814' },
+        { id: 'nhl_dal', cat: 'NHL', name: '⭐ Stars', cost: 20000, desc: 'Victory Green & Silver', c1: '#006847', c2: '#8f8f8c', bg: '#02120c' },
+        { id: 'nhl_det', cat: 'NHL', name: '🏒 Red Wings', cost: 20000, desc: 'Hockeytown Red & White', c1: '#ce1126', c2: '#f8fafc', bg: '#160205' },
+        { id: 'nhl_edm', cat: 'NHL', name: '🛢️ Oilers', cost: 20000, desc: 'Oilers Orange & Blue', c1: '#ff4c00', c2: '#041e42', bg: '#160902' },
+        { id: 'nhl_fla', cat: 'NHL', name: '🐆 Panthers', cost: 20000, desc: 'Cats Red & Gold', c1: '#c8102e', c2: '#b9975b', bg: '#160206' },
+        { id: 'nhl_la', cat: 'NHL', name: '👑 Kings', cost: 20000, desc: 'LA Silver & Black', c1: '#a2aaad', c2: '#f8fafc', bg: '#07080a' },
+        { id: 'nhl_min', cat: 'NHL', name: '🌲 Wild', cost: 20000, desc: 'Forest Green & Iron Range Red', c1: '#154734', c2: '#a6192e', bg: '#03110c' },
+        { id: 'nhl_mtl', cat: 'NHL', name: '🏒 Canadiens', cost: 20000, desc: 'Habs Red & Blue', c1: '#af1e2d', c2: '#192168', bg: '#140307' },
+        { id: 'nhl_nsh', cat: 'NHL', name: '🐯 Predators', cost: 20000, desc: 'Smashville Gold & Navy', c1: '#ffb81c', c2: '#041e42', bg: '#0f0b02' },
+        { id: 'nhl_nj', cat: 'NHL', name: '😈 Devils', cost: 20000, desc: 'Devils Red & Black', c1: '#ce1126', c2: '#e2e8f0', bg: '#160205' },
+        { id: 'nhl_nyi', cat: 'NHL', name: '🏒 Islanders', cost: 20000, desc: 'Island Blue & Orange', c1: '#00539b', c2: '#f47d30', bg: '#020c18' },
+        { id: 'nhl_nyr', cat: 'NHL', name: '🗽 Rangers', cost: 20000, desc: 'MSG Blue & Red', c1: '#0038a8', c2: '#ce1126', bg: '#020a1c' },
+        { id: 'nhl_ott', cat: 'NHL', name: '🏒 Senators', cost: 20000, desc: 'Sens Red & Gold', c1: '#c52032', c2: '#c2912c', bg: '#160306' },
         { id: 'nhl_phi', cat: 'NHL', name: '🏒 Flyers', cost: 20000, desc: 'Broad Street Orange & Black', c1: '#f74902', c2: '#e2e8f0', bg: '#170702' },
         { id: 'nhl_pit', cat: 'NHL', name: '🐧 Penguins', cost: 20000, desc: 'Black & Vegas Gold', c1: '#fcb514', c2: '#94a3b8', bg: '#0c0a02' },
-        { id: 'nhl_nyr', cat: 'NHL', name: '🗽 Rangers', cost: 20000, desc: 'MSG Blue & Red', c1: '#0038a8', c2: '#ce1126', bg: '#020a1c' },
-        { id: 'nhl_bos', cat: 'NHL', name: '🐻 Bruins', cost: 20000, desc: 'Black & Bruins Gold', c1: '#ffb81c', c2: '#f8fafc', bg: '#0b0902' },
+        { id: 'nhl_sj', cat: 'NHL', name: '🦈 Sharks', cost: 20000, desc: 'Pacific Teal & Black', c1: '#006d75', c2: '#ea7200', bg: '#021214' },
+        { id: 'nhl_sea', cat: 'NHL', name: '🦑 Kraken', cost: 20000, desc: 'Deep Sea Blue & Ice Blue', c1: '#99d9d9', c2: '#001628', bg: '#020d14' },
+        { id: 'nhl_stl', cat: 'NHL', name: '🎵 Blues', cost: 20000, desc: 'Blue Note & Gold', c1: '#002f87', c2: '#fcb514', bg: '#020918' },
+        { id: 'nhl_tb', cat: 'NHL', name: '⚡ Lightning', cost: 20000, desc: 'Bolts Blue & White', c1: '#002868', c2: '#f8fafc', bg: '#020a18' },
+        { id: 'nhl_tor', cat: 'NHL', name: '🍁 Maple Leafs', cost: 20000, desc: 'Leafs Blue & White', c1: '#00205b', c2: '#f8fafc', bg: '#020816' },
+        { id: 'nhl_uta', cat: 'NHL', name: '🏔️ Utah HC', cost: 20000, desc: 'Mountain Blue & Rock Black', c1: '#71afe5', c2: '#e2e8f0', bg: '#040b14' },
+        { id: 'nhl_van', cat: 'NHL', name: '🐋 Canucks', cost: 20000, desc: 'Orca Blue & Green', c1: '#00205b', c2: '#00843d', bg: '#020b14' },
+        { id: 'nhl_vgk', cat: 'NHL', name: '⚔️ Golden Knights', cost: 20000, desc: 'Vegas Gold & Steel Gray', c1: '#b4975a', c2: '#e2e8f0', bg: '#0d0b06' },
+        { id: 'nhl_wsh', cat: 'NHL', name: '🦅 Capitals', cost: 20000, desc: 'Caps Red & Navy', c1: '#c8102e', c2: '#041e42', bg: '#140307' },
+        { id: 'nhl_wpg', cat: 'NHL', name: '✈️ Jets', cost: 20000, desc: 'Aviator Blue & Polar Night', c1: '#041e42', c2: '#7bafd4', bg: '#030814' },
 
         // Major College Themes
         { id: 'col_psu', cat: 'COLLEGE', name: '🦁 Penn State', cost: 25000, desc: 'Nittany Navy & White', c1: '#1e40af', c2: '#f8fafc', bg: '#03091a' },
@@ -1421,6 +1287,11 @@ onLoad();
         { id: 'vip', label: '👑 VIP', cost: 1500 },
         { id: 'highroller', label: '💎 High Roller', cost: 3000 },
         { id: 'eagles', label: '🦅 Eagles Fan', cost: 1000 },
+        { id: 'sixers', label: '🔔 76ers Fan', cost: 1000 },
+        { id: 'phillies', label: '⚾ Phillies Fan', cost: 1000 },
+        { id: 'flyers', label: '🏒 Flyers Fan', cost: 1000 },
+        { id: 'union', label: '⚽ Union Fan', cost: 1000 },
+        { id: 'philly4life', label: '🏙️ Philly 4 Life', cost: 2500 },
         { id: 'genius', label: '🧠 Genius', cost: 2000 },
         { id: 'whale', label: '🐋 Whale', cost: 5000 },
         { id: 'sharpshooter', label: '🔥 Sharpshooter', cost: 2500 },
@@ -1887,9 +1758,29 @@ onLoad();
       let pokerTables = [];
       let activePokerTableId = null;
       const STORAGE_POKER_TABLES = 'fansim_fresh_poker_tables_v1';
+      const POKER_IDLE_LIMIT_MS = 10 * 60 * 1000;
       try { pokerTables = JSON.parse(localStorage.getItem(STORAGE_POKER_TABLES) || '[]'); } catch (e) { pokerTables = []; }
       function savePokerTablesLocal() {
         try { localStorage.setItem(STORAGE_POKER_TABLES, JSON.stringify(pokerTables)); } catch (e) {}
+      }
+      function cleanupStalePokerTables() {
+        const now = Date.now();
+        const expired = [];
+        pokerTables = pokerTables.filter(t => {
+          const last = Number(t.updatedAt || t.createdAt) || 0;
+          if (now - last >= POKER_IDLE_LIMIT_MS) {
+            expired.push(t.id);
+            return false;
+          }
+          return true;
+        });
+        if (expired.length) {
+          if (activePokerTableId && expired.includes(activePokerTableId)) {
+            activePokerTableId = null;
+          }
+          savePokerTablesLocal();
+          expired.forEach(id => window.FanSimCloud?.deletePokerTable?.(id));
+        }
       }
       let bjMode = 'solo'; // 'solo' | 'multi'
       let bjTables = [];
@@ -2099,6 +1990,7 @@ onLoad();
       window.FanSimMergePokerTables = function (tables) {
         if (!Array.isArray(tables)) return;
         pokerTables = tables;
+        cleanupStalePokerTables();
         savePokerTablesLocal();
         if (activeTab === 'casino' && casinoGame === 'poker' && pokerMode === 'multi') render();
       };
@@ -3986,6 +3878,7 @@ onLoad();
                 <button id="pkBotDealBtn" type="button" class="primary-btn !px-8 !py-3">🤖 Deal 4-Handed Bot Table</button>`}
             </div>`;
           } else {
+            cleanupStalePokerTables();
             const acc = getCurrentAccount();
             const me = acc ? acc.username.toLowerCase() : '';
             const curTbl = pokerTables.find(t => t.id === activePokerTableId) || pokerTables.find(t => (t.players || []).some(p => p.key === me));
@@ -4343,6 +4236,7 @@ onLoad();
                     <div class="bg-slate-950/80 border ${u.turn === i + 1 && !u.done ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2">
                       <div class="text-xs font-black text-white truncate">${esc(b.name)}</div>
                       <div class="text-[11px] font-bold ${b.hand.length === 1 ? 'text-amber-300' : 'text-slate-400'}">${b.hand.length} card${b.hand.length === 1 ? '' : 's'}${b.hand.length === 1 ? ' (UNO!)' : ''}</div>
+                      ${b.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate mt-0.5">${esc(b.lastAction)}</div>` : ''}
                     </div>`).join('')}
                 </div>
                 <div class="flex items-center justify-center gap-4 py-2">
@@ -4364,6 +4258,11 @@ onLoad();
                     </div>
                   </div>` : ''}
                 <div class="text-sm font-black" style="color:${u.color};">${esc(u.msg)}</div>
+                ${(u.log || []).length ? `
+                  <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2 text-left max-h-24 overflow-y-auto space-y-1">
+                    <div class="text-[9.5px] font-black text-slate-400 uppercase tracking-wider">📜 Turn History</div>
+                    ${(u.log || []).slice(-6).reverse().map(entry => `<div class="text-[11px] text-slate-200">${esc(entry)}</div>`).join('')}
+                  </div>` : ''}
                 <div>
                   <div class="text-[10.5px] font-bold text-slate-400 mb-1.5">YOUR HAND (${u.playerHand.length})</div>
                   <div class="flex justify-center gap-1.5 flex-wrap">
@@ -4404,6 +4303,7 @@ onLoad();
                     <div class="bg-slate-950/85 border ${curTbl.status === 'playing' && curTbl.turnIdx === i ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2">
                       <div class="text-xs font-black ${p.key === me ? 'text-emerald-300' : 'text-white'} truncate">@${esc(p.username)}</div>
                       <div class="text-[10.5px] font-bold text-slate-400">${(p.hand || []).length} cards</div>
+                      ${p.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate mt-0.5">${esc(p.lastAction)}</div>` : ''}
                     </div>`).join('')}
                 </div>
                 ${curTbl.topCard ? `
@@ -4425,6 +4325,11 @@ onLoad();
                     </div>
                   </div>` : ''}
                 <div class="text-xs font-black ${curTbl.status === 'finished' ? 'text-emerald-400' : 'text-cyan-300'}">${esc(curTbl.msg || 'Waiting for players...')}</div>
+                ${(curTbl.log || []).length ? `
+                  <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2 text-left max-h-24 overflow-y-auto space-y-1">
+                    <div class="text-[9.5px] font-black text-slate-400 uppercase tracking-wider">📜 Turn History</div>
+                    ${(curTbl.log || []).slice(-8).reverse().map(entry => `<div class="text-[11px] text-slate-200">${esc(entry)}</div>`).join('')}
+                  </div>` : ''}
                 ${myObj && (myObj.hand || []).length ? `
                   <div>
                     <div class="text-[10.5px] font-bold text-slate-400 mb-1.5">YOUR HAND (${myObj.hand.length})</div>
@@ -4879,25 +4784,36 @@ onLoad();
               <thead>
                 <tr>
                   <th>Player</th>
+                  <th>Status</th>
                   <th>Weekly Balance</th>
                   <th>All-Time Funds</th>
-                  <th>Quick Adjust</th>
+                  <th>Set / Adjust Funds</th>
+                  <th>Moderation</th>
                 </tr>
               </thead>
               <tbody>
                 ${accEntries.length ? accEntries.map(([key, a]) => `
                   <tr>
                     <td class="font-black text-white">@${esc(a.username)}${getUserTagBadge(a.username)}</td>
+                    <td>${a.blocked ? `<span class="tag tag-live">BLOCKED</span>` : `<span class="tag tag-emerald">ACTIVE</span>`}</td>
                     <td class="tabular font-bold text-emerald-400">${fmtMoney(a.balance)}</td>
                     <td class="tabular font-bold text-amber-300">${fmtMoney(getAllTimeFunds(a))}</td>
                     <td>
-                      <div class="flex gap-1 flex-wrap">
+                      <div class="flex gap-1 items-center flex-wrap">
+                        <input id="adminSetBalInput_${esc(key)}" type="number" step="50" value="${Number(a.balance || 0).toFixed(2)}" class="!w-24 !py-1 !text-[11px] tabular" />
+                        <button type="button" class="primary-btn !py-1 !px-2 !text-[10.5px]" data-admin-set-bal="${esc(key)}">Set</button>
                         <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px]" data-admin-add-bal="${esc(key)}" data-amt="1000">+$1k</button>
                         <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px]" data-admin-add-bal="${esc(key)}" data-amt="-1000">-$1k</button>
                       </div>
                     </td>
+                    <td>
+                      <div class="flex gap-1 flex-wrap">
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px] ${a.blocked ? '!text-emerald-300' : '!text-amber-300'}" data-admin-block="${esc(key)}">${a.blocked ? 'Unblock' : 'Block'}</button>
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px] !text-rose-400" data-admin-del="${esc(key)}">Delete</button>
+                      </div>
+                    </td>
                   </tr>
-                `).join('') : `<tr><td colspan="4" class="text-center text-slate-400 py-4">No player accounts yet.</td></tr>`}
+                `).join('') : `<tr><td colspan="6" class="text-center text-slate-400 py-4">No player accounts yet.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -5090,8 +5006,8 @@ onLoad();
             </div>
             ${hasGotd ? `<div class="text-[10.5px] font-black text-amber-300">⭐ Game of the Day +5% Payout Bonus Applied!</div>` : ''}
             <div class="flex justify-between text-xs text-slate-400">
-              <span>Estimated Payout (at $50):</span>
-              <strong class="text-emerald-400 tabular">${fmtMoney(estPay)}</strong>
+              <span>Estimated Payout:</span>
+              <strong id="slipEstPayTxt" class="text-emerald-400 tabular">${fmtMoney(estPay)}</strong>
             </div>
             <button id="placeBetBtn" type="button" class="primary-btn w-full !py-2.5 !text-sm">🎟️ Place Bet${isParlay ? ' (Parlay)' : ''}</button>
           </div>
@@ -5950,6 +5866,118 @@ onLoad();
         }
 
         // --- POKER (MULTIPLAYER TABLES) ---
+        function getActiveMpPokerTable() {
+          cleanupStalePokerTables();
+          const acc = getCurrentAccount();
+          const me = acc ? acc.username.toLowerCase() : '';
+          return pokerTables.find(t => t.id === activePokerTableId) || pokerTables.find(t => (t.players || []).some(p => p.key === me)) || null;
+        }
+        function saveMpPokerTable(tbl) {
+          tbl.updatedAt = Date.now();
+          savePokerTablesLocal();
+          window.FanSimCloud?.savePokerTable?.(tbl);
+        }
+        function finishMpPokerShowdown(tbl) {
+          tbl.status = 'showdown';
+          tbl.stage = 'showdown';
+          tbl.turnKey = '';
+          const active = (tbl.players || []).filter(p => !p.folded);
+          if (!active.length) {
+            tbl.msg = 'Hand ended.';
+            saveMpPokerTable(tbl);
+            render();
+            return;
+          }
+          let bestScore = -1;
+          let winners = [];
+          active.forEach(p => {
+            const ev = evalPoker7([...(p.cards || []), ...(tbl.board || [])]);
+            p.handRank = ev.label;
+            if (ev.score > bestScore) {
+              bestScore = ev.score;
+              winners = [p];
+            } else if (ev.score === bestScore) {
+              winners.push(p);
+            }
+          });
+          const pot = Number(tbl.pot) || 0;
+          const share = +(pot / winners.length).toFixed(2);
+          const accs = getAccounts();
+          winners.forEach(w => {
+            if (accs[w.key]) {
+              accs[w.key].balance = +((Number(accs[w.key].balance) || 0) + share).toFixed(2);
+              syncAccountToCloud(accs[w.key]);
+            }
+          });
+          saveAccounts(accs);
+          updateHeader();
+          const myKey = (getCurrentUsername() || '').toLowerCase();
+          if (winners.some(w => w.key === myKey) && share > 0) {
+            triggerCashRain(share, winners.length > 1 ? 'SPLIT POT WIN!' : 'POKER WIN!');
+          }
+          tbl.msg = winners.length === 1
+            ? `🏆 @${winners[0].username} wins ${fmtMoney(share)} with ${winners[0].handRank}!`
+            : `🤝 Split pot! ${winners.map(w => '@' + w.username).join(', ')} each win ${fmtMoney(share)} (${winners[0].handRank})!`;
+          saveMpPokerTable(tbl);
+          render();
+        }
+        function advanceMpPokerTurn(tbl) {
+          const players = tbl.players || [];
+          const active = players.filter(p => !p.folded);
+          if (active.length <= 1) {
+            finishMpPokerShowdown(tbl);
+            return;
+          }
+          const curIdx = active.findIndex(p => p.key === tbl.turnKey);
+          const nextIdx = (curIdx + 1) % active.length;
+          const nextPlayer = active[nextIdx];
+          const allMatched = active.every(p => p.acted && (Number(p.bet) || 0) >= (Number(tbl.currentBet) || 0));
+          if (allMatched) {
+            active.forEach(p => { p.acted = false; });
+            if (tbl.stage === 'preflop') { tbl.stage = 'flop'; tbl.msg = 'Flop dealt!'; }
+            else if (tbl.stage === 'flop') { tbl.stage = 'turn'; tbl.msg = 'Turn dealt!'; }
+            else if (tbl.stage === 'turn') { tbl.stage = 'river'; tbl.msg = 'River dealt!'; }
+            else { finishMpPokerShowdown(tbl); return; }
+            tbl.turnKey = active[0].key;
+          } else {
+            tbl.turnKey = nextPlayer.key;
+            tbl.msg = `@${nextPlayer.username}'s turn (${tbl.stage.toUpperCase()})`;
+          }
+          saveMpPokerTable(tbl);
+          render();
+        }
+        function startMpPokerHand(tbl) {
+          const players = tbl.players || [];
+          if (players.length < 2) { toast('Need at least 2 players to deal a hand!', 'info'); return; }
+          const buyIn = Number(tbl.buyIn) || 50;
+          const accs = getAccounts();
+          players.forEach(p => {
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          updateHeader();
+          const deck = buildDeck();
+          tbl.deck = deck;
+          tbl.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+          tbl.pot = buyIn * players.length;
+          tbl.currentBet = buyIn;
+          tbl.status = 'playing';
+          tbl.stage = 'preflop';
+          players.forEach(p => {
+            p.cards = [deck.pop(), deck.pop()];
+            p.bet = buyIn;
+            p.folded = false;
+            p.acted = false;
+            p.handRank = '';
+          });
+          tbl.turnKey = players[0].key;
+          tbl.msg = `Hand dealt! @${players[0].username}'s turn (Preflop).`;
+          saveMpPokerTable(tbl);
+          render();
+        }
         if (el.closest('#mpCreateTableBtn')) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
@@ -5958,20 +5986,26 @@ onLoad();
           const name = moderateText(document.getElementById('mpTableNameInput')?.value || `${acc.username}'s Hold'em`);
           const tbl = {
             id: `pkm_${Date.now()}`, name, hostKey: acc.username.toLowerCase(), hostName: acc.username,
-            buyIn: w, pot: w, currentBet: 0, status: 'waiting', stage: 'preflop', turnKey: '',
+            buyIn: w, pot: 0, currentBet: 0, status: 'waiting', stage: 'preflop', turnKey: '',
             deck: [], board: [], chat: [],
-            players: [{ key: acc.username.toLowerCase(), username: acc.username, cards: [], bet: 0, folded: false, handRank: '' }],
+            players: [{ key: acc.username.toLowerCase(), username: acc.username, cards: [], bet: 0, folded: false, acted: false, handRank: '' }],
             msg: 'Waiting for players to join...', createdAt: Date.now(), updatedAt: Date.now()
           };
           pokerTables.unshift(tbl); activePokerTableId = tbl.id;
-          savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
+          saveMpPokerTable(tbl);
           render(); return;
         }
-        const mpJoinBtn = el.closest('[data-mp-join]');
-        if (mpJoinBtn) {
+        if (el.closest('#mpStartBtn') || el.closest('#mpNewHandBtn')) {
+          const tbl = getActiveMpPokerTable();
+          if (!tbl) return;
+          startMpPokerHand(tbl);
+          return;
+        }
+        const pkJoinBtn = el.closest('[data-mp-join]');
+        if (pkJoinBtn) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tblId = mpJoinBtn.dataset.mpJoin;
+          const tblId = pkJoinBtn.dataset.mpJoin;
           const tbl = pokerTables.find(t => String(t.id) === String(tblId));
           if (!tbl) { toast('Table not found — try refreshing.', 'error'); return; }
           if (tbl.status === 'playing') { toast('Hand in progress — wait for it to finish.', 'info'); return; }
@@ -5979,13 +6013,161 @@ onLoad();
           if (tbl.players.length >= 6) { toast('Table is full (6/6).', 'error'); return; }
           const me = acc.username.toLowerCase();
           if (!tbl.players.some(p => p.key === me)) {
-            tbl.players.push({ key: me, username: acc.username, cards: [], bet: 0, folded: false, handRank: '' });
-            tbl.updatedAt = Date.now();
-            savePokerTablesLocal();
-            window.FanSimCloud?.savePokerTable?.(tbl);
+            tbl.players.push({ key: me, username: acc.username, cards: [], bet: 0, folded: false, acted: false, handRank: '' });
+            saveMpPokerTable(tbl);
             toast(`♠️ Joined ${tbl.name}!`, 'success');
           }
           activePokerTableId = tbl.id;
+          render();
+          return;
+        }
+        if (el.closest('#mpCallBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpPokerTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          if (tbl.turnKey !== me) return;
+          const p = (tbl.players || []).find(x => x.key === me);
+          if (!p) return;
+          const callAmt = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p.bet) || 0));
+          if (callAmt > 0) {
+            if ((Number(acc.balance) || 0) < callAmt) { toast(`Need ${fmtMoney(callAmt)} to call.`, 'error'); return; }
+            updateCurrentAccount(a => { a.balance = +(a.balance - callAmt).toFixed(2); });
+            p.bet = (Number(p.bet) || 0) + callAmt;
+            tbl.pot = (Number(tbl.pot) || 0) + callAmt;
+          }
+          p.acted = true;
+          advanceMpPokerTurn(tbl);
+          return;
+        }
+        if (el.closest('#mpRaiseBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpPokerTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          if (tbl.turnKey !== me) return;
+          const p = (tbl.players || []).find(x => x.key === me);
+          if (!p) return;
+          const raiseBy = Number(tbl.buyIn) || 50;
+          const callAmt = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p.bet) || 0));
+          const totalPay = callAmt + raiseBy;
+          if ((Number(acc.balance) || 0) < totalPay) { toast(`Need ${fmtMoney(totalPay)} to raise.`, 'error'); return; }
+          updateCurrentAccount(a => { a.balance = +(a.balance - totalPay).toFixed(2); });
+          p.bet = (Number(p.bet) || 0) + totalPay;
+          tbl.currentBet = p.bet;
+          tbl.pot = (Number(tbl.pot) || 0) + totalPay;
+          (tbl.players || []).forEach(pl => { if (pl.key !== me && !pl.folded) pl.acted = false; });
+          p.acted = true;
+          advanceMpPokerTurn(tbl);
+          return;
+        }
+        if (el.closest('#mpFoldBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpPokerTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          if (tbl.turnKey !== me) return;
+          const p = (tbl.players || []).find(x => x.key === me);
+          if (!p) return;
+          p.folded = true;
+          p.acted = true;
+          advanceMpPokerTurn(tbl);
+          return;
+        }
+        if (el.closest('#mpLeaveBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpPokerTable();
+          if (!tbl) { activePokerTableId = null; render(); return; }
+          const me = acc ? acc.username.toLowerCase() : '';
+          tbl.players = (tbl.players || []).filter(p => p.key !== me);
+          activePokerTableId = null;
+          if (!tbl.players.length) {
+            pokerTables = pokerTables.filter(t => t.id !== tbl.id);
+            savePokerTablesLocal();
+            window.FanSimCloud?.deletePokerTable?.(tbl.id);
+          } else {
+            if (tbl.hostKey === me) { tbl.hostKey = tbl.players[0].key; tbl.hostName = tbl.players[0].username; }
+            if (tbl.turnKey === me && tbl.status === 'playing') tbl.turnKey = tbl.players[0].key;
+            saveMpPokerTable(tbl);
+          }
+          toast('Left the Poker table.', 'info');
+          render();
+          return;
+        }
+        if (el.closest('#pkMpChatSendBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const tbl = getActiveMpPokerTable();
+          if (!tbl) return;
+          const inp = document.getElementById('pkMpChatInput');
+          const raw = String(inp?.value || '').trim();
+          if (!raw) return;
+          if (!Array.isArray(tbl.chat)) tbl.chat = [];
+          tbl.chat.push({ user: acc.username, text: moderateText(raw), ts: Date.now() });
+          if (tbl.chat.length > 50) tbl.chat = tbl.chat.slice(-50);
+          if (inp) inp.value = '';
+          saveMpPokerTable(tbl);
+          render();
+          return;
+        }
+        // --- CRASH (ROCKET LAUNCH) ---
+        if (el.closest('#crashStartBtn')) {
+          const cr = casinoState.crash;
+          if (cr.running) return;
+          const w = getWager();
+          if (!ensureCasinoAcc(w)) return;
+          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
+          recordCasinoLedger(w, 0);
+          feedMegaPot(w, 'Crash');
+
+          // Fair-feeling random crash point (roughly 1.05x up to 15x+, ~8% instant low crash)
+          const r = Math.random();
+          const crashPoint = r < 0.08
+            ? +(1.02 + Math.random() * 0.16).toFixed(2)
+            : +Math.min(25, Math.max(1.15, (0.97 / (1 - r)))).toFixed(2);
+
+          cr.running = true;
+          cr.crashed = false;
+          cr.cashedOut = false;
+          cr.bet = w;
+          cr.mult = 1.0;
+          cr.crashPoint = crashPoint;
+          cr.msg = '🚀 Rocket climbing! Cash out before it crashes!';
+          if (cr.timer) { clearInterval(cr.timer); cr.timer = null; }
+          render();
+
+          cr.timer = setInterval(() => {
+            if (!cr.running) { clearInterval(cr.timer); cr.timer = null; return; }
+            const step = 0.02 + (cr.mult * 0.015);
+            cr.mult = +(cr.mult + step).toFixed(2);
+            if (cr.mult >= cr.crashPoint) {
+              cr.mult = cr.crashPoint;
+              cr.running = false;
+              cr.crashed = true;
+              cr.msg = `💥 CRASHED at ${cr.crashPoint.toFixed(2)}x!`;
+              clearInterval(cr.timer);
+              cr.timer = null;
+              render();
+              return;
+            }
+            const multEl = document.getElementById('crashMultTxt');
+            if (multEl) multEl.textContent = `${cr.mult.toFixed(2)}x`;
+            const cashBtn = document.getElementById('crashCashBtn');
+            if (cashBtn) cashBtn.textContent = `💰 Cash Out ${fmtMoney(cr.bet * cr.mult)}`;
+          }, 90);
+          return;
+        }
+        if (el.closest('#crashCashBtn')) {
+          const cr = casinoState.crash;
+          if (!cr.running || cr.crashed || cr.cashedOut) return;
+          cr.running = false;
+          cr.cashedOut = true;
+          if (cr.timer) { clearInterval(cr.timer); cr.timer = null; }
+          const pay = +(cr.bet * cr.mult).toFixed(2);
+          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+          recordCasinoLedger(0, pay);
+          cr.msg = `🎉 Cashed out at ${cr.mult.toFixed(2)}x! Paid ${fmtMoney(pay)}`;
+          if (cr.mult >= 2) triggerCashRain(pay, 'CRASH WIN!');
           render();
           return;
         }
@@ -6411,6 +6593,7 @@ onLoad();
           casinoState.uno = {
             deck, playerHand, bots, topCard, activeColor: topCard.c,
             dir: 1, turn: 0, pot: w * 4, done: false, pendingWild: false,
+            log: [`🎮 Game started! Top card: ${unoColorName(topCard.c)} ${topCard.v}`],
             msg: 'Your turn! Play a matching card or draw.', color: 'var(--cyan)'
           };
           render();
@@ -6418,6 +6601,7 @@ onLoad();
         }
         function advanceUnoBots(u) {
           if (u.done) return;
+          if (!Array.isArray(u.log)) u.log = [];
           let guard = 0;
           while (u.turn !== 0 && !u.done && guard < 12) {
             guard++;
@@ -6428,6 +6612,9 @@ onLoad();
               const card = bot.hand.splice(playIdx, 1)[0];
               u.topCard = card;
               u.activeColor = card.c === 'W' ? ['R', 'Y', 'G', 'B'][Math.floor(Math.random() * 4)] : card.c;
+              const actTxt = `Played ${unoColorName(u.activeColor)} ${card.v}`;
+              bot.lastAction = actTxt;
+              u.log.push(`${bot.name}: ${actTxt}${card.v === 'SKIP' ? ' (SKIP!)' : card.v === 'REV' ? ' (REVERSE!)' : card.v === '+2' ? ' (+2!)' : ''}`);
               u.msg = `${bot.name} played ${unoColorName(u.activeColor)} ${card.v}`;
               if (bot.hand.length === 0) {
                 u.done = true; u.msg = `${bot.name} won the UNO pot!`; u.color = 'var(--rose)'; break;
@@ -6441,41 +6628,56 @@ onLoad();
               }
             } else {
               bot.hand.push(u.deck.pop() || { c: 'G', v: '3' });
+              bot.lastAction = 'Drew 1 card';
+              u.log.push(`${bot.name}: Drew 1 card`);
               u.msg = `${bot.name} drew a card.`;
             }
+            if (u.log.length > 20) u.log = u.log.slice(-20);
             u.turn = (u.turn + u.dir + 4) % 4;
           }
-          render();
         }
         const unoPlayBtn = el.closest('[data-uno-play]');
-        if (unoPlayBtn && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0) {
+        if (unoPlayBtn && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0 && !casinoState.uno.pendingWild) {
           const u = casinoState.uno;
-          const idx = Number(unoPlayBtn.dataset.unoPlay);
-          const card = u.playerHand[idx];
+          const cIdx = Number(unoPlayBtn.dataset.unoPlay);
+          const card = u.playerHand[cIdx];
           if (!card || !canPlayUno(card, u.topCard, u.activeColor)) return;
-          u.playerHand.splice(idx, 1);
+          u.playerHand.splice(cIdx, 1);
           u.topCard = card;
+          if (!Array.isArray(u.log)) u.log = [];
           if (u.playerHand.length === 0) {
             u.done = true;
-            updateCurrentAccount(a => { a.balance = +(a.balance + u.pot).toFixed(2); });
-            recordCasinoLedger(0, u.pot);
-            u.msg = `🎉 UNO! You emptied your hand and won ${fmtMoney(u.pot)}!`;
+            const pay = Number(u.pot) || 0;
+            updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+            recordCasinoLedger(0, pay);
+            u.log.push(`🎉 You played ${unoColorName(card.c)} ${card.v} and WON ${fmtMoney(pay)}!`);
+            u.msg = `🎉 YOU WON UNO! Paid ${fmtMoney(pay)}!`;
             u.color = 'var(--emerald)';
-            triggerCashRain(u.pot, 'UNO CHAMPION!');
+            triggerCashRain(pay, 'UNO CHAMPION!');
             render();
             return;
           }
           if (card.c === 'W') {
             u.pendingWild = true;
+            u.log.push(`You: Played ${card.v}`);
             u.msg = 'Pick a Wild color!';
+            u.color = 'var(--amber)';
             render();
             return;
           }
           u.activeColor = card.c;
+          u.log.push(`You: Played ${unoColorName(card.c)} ${card.v}${card.v === 'SKIP' ? ' (SKIP!)' : card.v === 'REV' ? ' (REVERSE!)' : card.v === '+2' ? ' (+2!)' : ''}`);
           if (card.v === 'REV') u.dir *= -1;
           if (card.v === 'SKIP') u.turn = (u.turn + u.dir + 4) % 4;
+          if (card.v === '+2') {
+            const nxt = (u.turn + u.dir + 4) % 4;
+            if (nxt > 0 && u.bots[nxt - 1]) {
+              u.bots[nxt - 1].hand.push(u.deck.pop() || { c: 'R', v: '1' }, u.deck.pop() || { c: 'B', v: '2' });
+            }
+          }
           u.turn = (u.turn + u.dir + 4) % 4;
           advanceUnoBots(u);
+          render();
           return;
         }
         const unoWildBtn = el.closest('[data-uno-wild-color]');
@@ -6483,19 +6685,53 @@ onLoad();
           const u = casinoState.uno;
           u.activeColor = unoWildBtn.dataset.unoWildColor;
           u.pendingWild = false;
+          if (!Array.isArray(u.log)) u.log = [];
+          u.log.push(`🎨 You changed color to ${unoColorName(u.activeColor)}`);
+          if (u.topCard?.v === '+4') {
+            const nxt = (u.turn + u.dir + 4) % 4;
+            if (nxt > 0 && u.bots[nxt - 1]) {
+              u.bots[nxt - 1].hand.push(
+                u.deck.pop() || { c: 'R', v: '1' },
+                u.deck.pop() || { c: 'G', v: '2' },
+                u.deck.pop() || { c: 'B', v: '3' },
+                u.deck.pop() || { c: 'Y', v: '4' }
+              );
+            }
+          }
           u.turn = (u.turn + u.dir + 4) % 4;
           advanceUnoBots(u);
+          render();
           return;
         }
-        if (el.closest('#unoDrawBtn') && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0) {
+        if (el.closest('#unoDrawBtn') && casinoState.uno && !casinoState.uno.done && casinoState.uno.turn === 0 && !casinoState.uno.pendingWild) {
           const u = casinoState.uno;
-          u.playerHand.push(u.deck.pop() || buildUnoDeck().pop());
-          u.msg = 'You drew a card.';
+          if (!Array.isArray(u.deck) || !u.deck.length) u.deck = buildUnoDeck();
+          const drawn = u.deck.pop();
+          u.playerHand.push(drawn);
+          if (!Array.isArray(u.log)) u.log = [];
+          u.log.push(`You: Drew 1 card`);
           u.turn = (u.turn + u.dir + 4) % 4;
           advanceUnoBots(u);
+          render();
           return;
         }
-
+        const adminSetBal = el.closest('[data-admin-set-bal]');
+        if (adminSetBal && adminUnlocked) {
+          const key = adminSetBal.dataset.adminSetBal;
+          const inp = document.getElementById(`adminSetBalInput_${key}`);
+          const val = Number(inp?.value);
+          if (!Number.isFinite(val) || val < 0) { toast('Enter a valid non-negative balance.', 'error'); return; }
+          const accs = getAccounts();
+          if (accs[key]) {
+            accs[key].balance = +val.toFixed(2);
+            saveAccounts(accs);
+            syncAccountToCloud(accs[key]);
+            if (getCurrentUsername().toLowerCase() === key) updateHeader();
+            toast(`Set @${accs[key].username}'s balance to ${fmtMoney(accs[key].balance)}`, 'success');
+            render();
+          }
+          return;
+        }
         const adminAddBal = el.closest('[data-admin-add-bal]');
         if (adminAddBal && adminUnlocked) {
           const key = adminAddBal.dataset.adminAddBal;
@@ -6505,7 +6741,41 @@ onLoad();
             accs[key].balance = +Math.max(0, (Number(accs[key].balance) || 0) + amt).toFixed(2);
             saveAccounts(accs);
             syncAccountToCloud(accs[key]);
+            if (getCurrentUsername().toLowerCase() === key) updateHeader();
             toast(`Adjusted @${accs[key].username} by ${amt >= 0 ? '+' : ''}${fmtMoney(amt)}`, 'success');
+            render();
+          }
+          return;
+        }
+        const adminBlock = el.closest('[data-admin-block]');
+        if (adminBlock && adminUnlocked) {
+          const key = adminBlock.dataset.adminBlock;
+          const accs = getAccounts();
+          if (accs[key]) {
+            accs[key].blocked = !accs[key].blocked;
+            saveAccounts(accs);
+            syncAccountToCloud(accs[key]);
+            if (accs[key].blocked && getCurrentUsername().toLowerCase() === key) {
+              setCurrentUsername('');
+            }
+            toast(`${accs[key].blocked ? '🚫 Blocked' : '✅ Unblocked'} @${accs[key].username}`, accs[key].blocked ? 'info' : 'success');
+            render();
+          }
+          return;
+        }
+        const adminDel = el.closest('[data-admin-del]');
+        if (adminDel && adminUnlocked) {
+          const key = adminDel.dataset.adminDel;
+          const accs = getAccounts();
+          if (accs[key]) {
+            const uname = accs[key].username;
+            delete accs[key];
+            saveAccounts(accs);
+            window.FanSimCloud?.deleteAccount?.(key);
+            if (getCurrentUsername().toLowerCase() === key) {
+              setCurrentUsername('');
+            }
+            toast(`🗑️ Deleted account @${uname}`, 'info');
             render();
           }
           return;
@@ -6749,6 +7019,325 @@ onLoad();
           return;
         }
 
+        // --- MULTIPLAYER BLACKJACK IN-ROOM HANDLERS ---
+        function getActiveMpBjTable() {
+          const acc = getCurrentAccount();
+          const me = acc ? acc.username.toLowerCase() : '';
+          return bjTables.find(t => t.id === activeBjTableId) || bjTables.find(t => (t.players || []).some(p => p.key === me)) || null;
+        }
+        function saveMpBjTable(tbl) {
+          tbl.updatedAt = Date.now();
+          saveBjTablesLocal();
+          window.FanSimCloud?.saveBjTable?.(tbl);
+        }
+        function settleMpBjShowdown(tbl) {
+          tbl.status = 'showdown';
+          tbl.turnKey = '';
+          if (!Array.isArray(tbl.deck) || tbl.deck.length < 10) tbl.deck = buildDeck();
+          while (evalBJ(tbl.dealer) < 17) tbl.dealer.push(tbl.deck.pop());
+          const dVal = evalBJ(tbl.dealer);
+          const buyIn = Number(tbl.buyIn) || 50;
+          const accs = getAccounts();
+          const myKey = (getCurrentUsername() || '').toLowerCase();
+          (tbl.players || []).forEach(p => {
+            const pVal = evalBJ(p.cards);
+            let mult = 0;
+            if (pVal > 21) { p.outcome = 'BUST'; mult = 0; }
+            else if (pVal === 21 && (p.cards || []).length === 2 && !(dVal === 21 && (tbl.dealer || []).length === 2)) { p.outcome = 'BLACKJACK'; mult = 2.5; }
+            else if (dVal > 21 || pVal > dVal) { p.outcome = 'WIN'; mult = 2; }
+            else if (pVal === dVal) { p.outcome = 'PUSH'; mult = 1; }
+            else { p.outcome = 'LOSE'; mult = 0; }
+            const pay = +(buyIn * mult).toFixed(2);
+            if (pay > 0 && accs[p.key]) {
+              accs[p.key].balance = +((Number(accs[p.key].balance) || 0) + pay).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+              if (p.key === myKey && mult >= 2) triggerCashRain(pay, p.outcome === 'BLACKJACK' ? 'BLACKJACK!' : '21 WIN!');
+            }
+          });
+          saveAccounts(accs);
+          updateHeader();
+          tbl.msg = `Round finished! Dealer: ${dVal}${dVal > 21 ? ' (BUST)' : ''}`;
+          saveMpBjTable(tbl);
+          render();
+        }
+        if (el.closest('#bjMpStartBtn') || el.closest('#bjMpNewHandBtn')) {
+          const tbl = getActiveMpBjTable();
+          if (!tbl || !(tbl.players || []).length) return;
+          const buyIn = Number(tbl.buyIn) || 50;
+          const accs = getAccounts();
+          (tbl.players || []).forEach(p => {
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          updateHeader();
+          const deck = buildDeck();
+          tbl.deck = deck;
+          tbl.dealer = [deck.pop(), deck.pop()];
+          tbl.status = 'playing';
+          (tbl.players || []).forEach(p => { p.cards = [deck.pop(), deck.pop()]; p.outcome = ''; });
+          tbl.turnKey = tbl.players[0].key;
+          tbl.msg = `Cards dealt! @${tbl.players[0].username}'s turn.`;
+          saveMpBjTable(tbl);
+          render();
+          return;
+        }
+        if (el.closest('#bjMpHitBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpBjTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          if (tbl.turnKey !== me) return;
+          const p = (tbl.players || []).find(x => x.key === me);
+          if (!p) return;
+          if (!Array.isArray(tbl.deck) || !tbl.deck.length) tbl.deck = buildDeck();
+          p.cards.push(tbl.deck.pop());
+          if (evalBJ(p.cards) >= 21) {
+            const idx = tbl.players.findIndex(x => x.key === me);
+            if (idx + 1 < tbl.players.length) {
+              tbl.turnKey = tbl.players[idx + 1].key;
+              tbl.msg = `@${tbl.players[idx + 1].username}'s turn.`;
+              saveMpBjTable(tbl);
+              render();
+            } else {
+              settleMpBjShowdown(tbl);
+            }
+          } else {
+            saveMpBjTable(tbl);
+            render();
+          }
+          return;
+        }
+        if (el.closest('#bjMpStandBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpBjTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          if (tbl.turnKey !== me) return;
+          const idx = (tbl.players || []).findIndex(x => x.key === me);
+          if (idx + 1 < (tbl.players || []).length) {
+            tbl.turnKey = tbl.players[idx + 1].key;
+            tbl.msg = `@${tbl.players[idx + 1].username}'s turn.`;
+            saveMpBjTable(tbl);
+            render();
+          } else {
+            settleMpBjShowdown(tbl);
+          }
+          return;
+        }
+        if (el.closest('#bjMpLeaveBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpBjTable();
+          if (!tbl) { activeBjTableId = null; render(); return; }
+          const me = acc ? acc.username.toLowerCase() : '';
+          tbl.players = (tbl.players || []).filter(p => p.key !== me);
+          activeBjTableId = null;
+          if (!tbl.players.length) {
+            bjTables = bjTables.filter(t => t.id !== tbl.id);
+            saveBjTablesLocal();
+            window.FanSimCloud?.deleteBjTable?.(tbl.id);
+          } else {
+            if (tbl.hostKey === me) { tbl.hostKey = tbl.players[0].key; tbl.hostName = tbl.players[0].username; }
+            if (tbl.turnKey === me && tbl.status === 'playing') tbl.turnKey = tbl.players[0].key;
+            saveMpBjTable(tbl);
+          }
+          toast('Left the Blackjack table.', 'info');
+          render();
+          return;
+        }
+        if (el.closest('#bjMpChatSendBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const tbl = getActiveMpBjTable();
+          if (!tbl) return;
+          const inp = document.getElementById('bjMpChatInput');
+          const raw = String(inp?.value || '').trim();
+          if (!raw) return;
+          if (!Array.isArray(tbl.chat)) tbl.chat = [];
+          tbl.chat.push({ user: acc.username, text: moderateText(raw), ts: Date.now() });
+          if (tbl.chat.length > 50) tbl.chat = tbl.chat.slice(-50);
+          if (inp) inp.value = '';
+          saveMpBjTable(tbl);
+          render();
+          return;
+        }
+
+        // --- MULTIPLAYER UNO IN-ROOM HANDLERS ---
+        function getActiveMpUnoTable() {
+          const acc = getCurrentAccount();
+          const me = acc ? acc.username.toLowerCase() : '';
+          return unoTables.find(t => t.id === activeUnoTableId) || unoTables.find(t => (t.players || []).some(p => p.key === me)) || null;
+        }
+        function saveMpUnoTable(tbl) {
+          tbl.updatedAt = Date.now();
+          saveUnoTablesLocal();
+          window.FanSimCloud?.saveUnoTable?.(tbl);
+        }
+        if (el.closest('#unoMpStartBtn')) {
+          const tbl = getActiveMpUnoTable();
+          if (!tbl || (tbl.players || []).length < 2) return;
+          const buyIn = Number(tbl.buyIn) || 50;
+          const accs = getAccounts();
+          (tbl.players || []).forEach(p => {
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          updateHeader();
+          const deck = buildUnoDeck();
+          const draw = () => deck.length ? deck.pop() : buildUnoDeck().pop();
+          tbl.deck = deck;
+          tbl.players.forEach(p => { p.hand = Array.from({ length: 7 }, draw); });
+          let top = draw();
+          while (top.c === 'W') top = draw();
+          tbl.topCard = top;
+          tbl.activeColor = top.c;
+          tbl.dir = 1;
+          tbl.turnIdx = 0;
+          tbl.pot = buyIn * tbl.players.length;
+          tbl.pendingWild = false;
+          tbl.status = 'playing';
+          tbl.msg = `Game started! @${tbl.players[0].username}'s turn.`;
+          saveMpUnoTable(tbl);
+          render();
+          return;
+        }
+        if (el.closest('#unoMpLeaveBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpUnoTable();
+          if (!tbl) { activeUnoTableId = null; render(); return; }
+          const me = acc ? acc.username.toLowerCase() : '';
+          tbl.players = (tbl.players || []).filter(p => p.key !== me);
+          activeUnoTableId = null;
+          if (!tbl.players.length) {
+            unoTables = unoTables.filter(t => t.id !== tbl.id);
+            saveUnoTablesLocal();
+            window.FanSimCloud?.deleteUnoTable?.(tbl.id);
+          } else {
+            if (tbl.hostKey === me) { tbl.hostKey = tbl.players[0].key; tbl.hostName = tbl.players[0].username; }
+            if (tbl.turnIdx >= tbl.players.length) tbl.turnIdx = 0;
+            saveMpUnoTable(tbl);
+          }
+          toast('Left the UNO table.', 'info');
+          render();
+          return;
+        }
+        const unoMpPlay = el.closest('[data-uno-mp-play]');
+        if (unoMpPlay) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpUnoTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          const myIdx = (tbl.players || []).findIndex(p => p.key === me);
+          if (myIdx < 0 || tbl.turnIdx !== myIdx || tbl.pendingWild) return;
+          const p = tbl.players[myIdx];
+          const cIdx = Number(unoMpPlay.dataset.unoMpPlay);
+          const card = (p.hand || [])[cIdx];
+          if (!card || !canPlayUno(card, tbl.topCard, tbl.activeColor)) return;
+          p.hand.splice(cIdx, 1);
+          tbl.topCard = card;
+          if (p.hand.length === 0) {
+            tbl.status = 'finished';
+            const pot = Number(tbl.pot) || 0;
+            updateCurrentAccount(a => { a.balance = +(a.balance + pot).toFixed(2); });
+            triggerCashRain(pot, 'UNO CHAMPION!');
+            p.lastAction = 'WINNER!';
+            if (!Array.isArray(tbl.log)) tbl.log = [];
+            tbl.log.push(`🎉 @${p.username} played ${unoColorName(card.c)} ${card.v} and WON ${fmtMoney(pot)}!`);
+            tbl.msg = `🎉 @${p.username} won the UNO pot (${fmtMoney(pot)})!`;
+            saveMpUnoTable(tbl);
+            render();
+            return;
+          }
+          if (card.c === 'W') {
+            tbl.pendingWild = true;
+            p.lastAction = `Played ${card.v}`;
+            if (!Array.isArray(tbl.log)) tbl.log = [];
+            tbl.log.push(`@${p.username}: Played ${card.v}`);
+            tbl.msg = `@${p.username} is picking a Wild color...`;
+            saveMpUnoTable(tbl);
+            render();
+            return;
+          }
+          tbl.activeColor = card.c;
+          p.lastAction = `Played ${unoColorName(card.c)} ${card.v}`;
+          if (!Array.isArray(tbl.log)) tbl.log = [];
+          tbl.log.push(`@${p.username}: Played ${unoColorName(card.c)} ${card.v}${card.v === 'SKIP' ? ' (SKIP!)' : card.v === 'REV' ? ' (REVERSE!)' : ''}`);
+          if (tbl.log.length > 25) tbl.log = tbl.log.slice(-25);
+          const len = tbl.players.length;
+          if (card.v === 'REV') tbl.dir = (tbl.dir || 1) * -1;
+          let step = card.v === 'SKIP' ? 2 : 1;
+          tbl.turnIdx = (tbl.turnIdx + (tbl.dir || 1) * step + len * 2) % len;
+          tbl.msg = `@${p.username} played ${unoColorName(tbl.activeColor)} ${card.v}. Next: @${tbl.players[tbl.turnIdx].username}`;
+          saveMpUnoTable(tbl);
+          render();
+          return;
+        }
+        const unoMpWild = el.closest('[data-uno-mp-wild]');
+        if (unoMpWild) {
+          const tbl = getActiveMpUnoTable();
+          if (!tbl || !tbl.pendingWild) return;
+          tbl.activeColor = unoMpWild.dataset.unoMpWild;
+          tbl.pendingWild = false;
+          if (!Array.isArray(tbl.log)) tbl.log = [];
+          tbl.log.push(`🎨 Color changed to ${unoColorName(tbl.activeColor)}`);
+          if (tbl.log.length > 25) tbl.log = tbl.log.slice(-25);
+          const len = tbl.players.length;
+          tbl.turnIdx = (tbl.turnIdx + (tbl.dir || 1) + len * 2) % len;
+          tbl.msg = `Color changed to ${unoColorName(tbl.activeColor)}! Next: @${tbl.players[tbl.turnIdx].username}`;
+          saveMpUnoTable(tbl);
+          render();
+          return;
+        }
+        if (el.closest('#unoMpDrawBtn')) {
+          const acc = getCurrentAccount();
+          const tbl = getActiveMpUnoTable();
+          if (!acc || !tbl || tbl.status !== 'playing') return;
+          const me = acc.username.toLowerCase();
+          const myIdx = (tbl.players || []).findIndex(p => p.key === me);
+          if (myIdx < 0 || tbl.turnIdx !== myIdx || tbl.pendingWild) return;
+          const p = tbl.players[myIdx];
+          if (!Array.isArray(tbl.deck) || !tbl.deck.length) tbl.deck = buildUnoDeck();
+          p.hand.push(tbl.deck.pop());
+          p.lastAction = 'Drew 1 card';
+          if (!Array.isArray(tbl.log)) tbl.log = [];
+          tbl.log.push(`@${p.username}: Drew 1 card`);
+          if (tbl.log.length > 25) tbl.log = tbl.log.slice(-25);
+          const len = tbl.players.length;
+          tbl.turnIdx = (tbl.turnIdx + (tbl.dir || 1) + len * 2) % len;
+          tbl.msg = `@${p.username} drew a card. Next: @${tbl.players[tbl.turnIdx].username}`;
+          saveMpUnoTable(tbl);
+          render();
+          return;
+        }
+        if (el.closest('#unoMpChatSendBtn')) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const tbl = getActiveMpUnoTable();
+          if (!tbl) return;
+          const inp = document.getElementById('unoMpChatInput');
+          const raw = String(inp?.value || '').trim();
+          if (!raw) return;
+          if (!Array.isArray(tbl.chat)) tbl.chat = [];
+          tbl.chat.push({ user: acc.username, text: moderateText(raw), ts: Date.now() });
+          if (tbl.chat.length > 50) tbl.chat = tbl.chat.slice(-50);
+          if (inp) inp.value = '';
+          saveMpUnoTable(tbl);
+          render();
+          return;
+        }
+
+        if (el.closest('#adminLockBtn')) {
+          adminUnlocked = false;
+          toast('🔒 Admin Panel locked.', 'info');
+          render();
+          return;
+        }
+
         if (el.closest('#adminUnlockBtn')) {
           const pw = String(document.getElementById('adminPassInput')?.value || '');
           if (pw === ADMIN_PASS) {
@@ -6913,6 +7502,20 @@ onLoad();
           const v = Number(e.target.value);
           if (Number.isFinite(v) && v >= 5) casinoWager = v;
         }
+        if (e.target?.id === 'slipStakeInput') {
+          const st = Math.max(0, Number(e.target.value) || 0);
+          const estEl = document.getElementById('slipEstPayTxt');
+          if (estEl && slip.length) {
+            const isParlay = slip.length > 1 && slipMode === 'parlay';
+            let dec = 1;
+            if (isParlay) slip.forEach(l => { dec *= amToDec(l.odds); });
+            const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
+            const estPay = isParlay
+              ? +(st * dec * (hasGotd ? 1.05 : 1)).toFixed(2)
+              : +slip.reduce((sum, l) => sum + st * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.05 : 1), 0).toFixed(2);
+            estEl.textContent = fmtMoney(estPay);
+          }
+        }
       });
 
       document.addEventListener('change', (e) => {
@@ -6927,6 +7530,7 @@ onLoad();
         const id = e.target?.id;
         if (id === 'pkMpChatInput') { e.preventDefault(); document.getElementById('pkMpChatSendBtn')?.click(); }
         else if (id === 'bjMpChatInput') { e.preventDefault(); document.getElementById('bjMpChatSendBtn')?.click(); }
+        else if (id === 'unoMpChatInput') { e.preventDefault(); document.getElementById('unoMpChatSendBtn')?.click(); }
         else if (id === 'commChatInput') { e.preventDefault(); document.getElementById('commChatSendBtn')?.click(); }
         else if (id === 'dmChatInput') { e.preventDefault(); document.getElementById('dmChatSendBtn')?.click(); }
       });
@@ -6944,6 +7548,7 @@ onLoad();
       syncESPN(false);
       if (!newsItems.length) fetchNews(false);
       setInterval(() => syncESPN(false), 20000);
+      setInterval(() => cleanupStalePokerTables(), 30000);
     })();
   </script>
 </body>

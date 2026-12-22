@@ -1072,6 +1072,16 @@
         { id: 'violet', cat: 'CLASSIC', name: 'Royal Violet', cost: 25000, desc: 'Electric purple high-roller theme.', c1: '#c084fc', c2: '#7c3aed', bg: '#0b0418' },
         { id: 'gold', cat: 'CLASSIC', name: 'Gold Rush', cost: 50000, desc: 'Luxury amber & gold prestige theme.', c1: '#fbbf24', c2: '#d97706', bg: '#110b02' },
         { id: 'vicecity', cat: 'CLASSIC', name: '🌴 Vice City (GTA 6)', cost: 35000, desc: 'Neon pink, sunset orange & Vice blue.', c1: '#f242b2', c2: '#de8c3e', bg: '#110618' },
+        { id: 'ocean', cat: 'CLASSIC', name: '🌊 Ocean Breeze', cost: 15000, desc: 'Deep sea teal & electric aqua.', c1: '#0ea5e9', c2: '#2dd4bf', bg: '#020f17' },
+        { id: 'cyberpunk', cat: 'CLASSIC', name: '🤖 Cyberpunk', cost: 30000, desc: 'High-contrast neon yellow & magenta.', c1: '#facc15', c2: '#ec4899', bg: '#0d0714' },
+        { id: 'sunset', cat: 'CLASSIC', name: '🌅 Sunset Blvd', cost: 20000, desc: 'Warm coral orange & golden dusk.', c1: '#f97316', c2: '#f43f5e', bg: '#140605' },
+        { id: 'matrix', cat: 'CLASSIC', name: '💻 Matrix', cost: 25000, desc: 'Terminal hacker green on pure black.', c1: '#22c55e', c2: '#4ade80', bg: '#020904' },
+        { id: 'synthwave', cat: 'CLASSIC', name: '🕹️ Synthwave', cost: 30000, desc: '80s retro violet & laser cyan.', c1: '#a855f7', c2: '#06b6d4', bg: '#0b0418' },
+        { id: 'arctic', cat: 'CLASSIC', name: '❄️ Arctic Ice', cost: 18000, desc: 'Crisp glacier blue & frost white.', c1: '#38bdf8', c2: '#e2e8f0', bg: '#030b14' },
+        { id: 'volcanic', cat: 'CLASSIC', name: '🌋 Volcanic Lava', cost: 22000, desc: 'Molten magma red & ember orange.', c1: '#ef4444', c2: '#f97316', bg: '#140402' },
+        { id: 'sakura', cat: 'CLASSIC', name: '🌸 Sakura Blossom', cost: 20000, desc: 'Soft cherry blossom pink & plum.', c1: '#f472b6', c2: '#fb7185', bg: '#16050d' },
+        { id: 'obsidian', cat: 'CLASSIC', name: '🖤 Obsidian', cost: 40000, desc: 'Stealth titanium silver & charcoal.', c1: '#94a3b8', c2: '#e2e8f0', bg: '#060709' },
+        { id: 'miamineon', cat: 'CLASSIC', name: '🦩 Miami Neon', cost: 28000, desc: 'Hot flamingo pink & bright aqua.', c1: '#ec4899', c2: '#00f5d4', bg: '#080414' },
 
         // NFL Themes (All 32 Teams)
         { id: 'nfl_ari', cat: 'NFL', name: '🏈 Cardinals', cost: 20000, desc: 'Cardinal Red & Black', c1: '#97233f', c2: '#ffb612', bg: '#140307' },
@@ -6942,6 +6952,30 @@
         const trivModeBtn = el.closest('[data-trivia-mode]');
         if (trivModeBtn) { triviaMode = trivModeBtn.dataset.triviaMode; render(); return; }
         if (el.closest('#moyerResetBtn')) { startMoyerTrivia(); render(); return; }
+        const moyerOptBtn = el.closest('[data-moyer-opt]');
+        if (moyerOptBtn && moyerState && !moyerState.answered && !moyerState.finished) {
+          const pick = Number(moyerOptBtn.dataset.moyerOpt);
+          const q = moyerState.questions[moyerState.idx];
+          moyerState.selected = pick;
+          moyerState.answered = true;
+          if (q && pick === q.a) {
+            q.wasCorrect = true;
+            moyerState.score++;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#moyerNextBtn') && moyerState && moyerState.answered) {
+          if (moyerState.idx < 4) {
+            moyerState.idx++;
+            moyerState.selected = null;
+            moyerState.answered = false;
+          } else {
+            moyerState.finished = true;
+          }
+          render();
+          return;
+        }
         const wLgBtn = el.closest('[data-wordle-league]');
         if (wLgBtn) { wordleLeague = wLgBtn.dataset.wordleLeague; startSportsWordle(); render(); return; }
         if (el.closest('#wordleResetBtn')) { startSportsWordle(); render(); return; }

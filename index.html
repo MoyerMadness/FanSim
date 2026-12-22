@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="wbHm4lR1NddsHZK0Ul7LdQ";>
+<head><script type='text/javascript' nonce="IOOJrjwJvDr1C_LtqATj9A";>
 const lsijVersion = 1;
 
 
@@ -1182,7 +1182,7 @@ onLoad();
       const STORAGE_BASE_THEME = 'fansim_fresh_basetheme_v1';
       let siteBaseTheme = 'default';
       try { siteBaseTheme = localStorage.getItem(STORAGE_BASE_THEME) || 'default'; } catch (e) {}
-      const ADMIN_PASS = 'admin123';
+      const ADMIN_PASS = '1628';
       let adminUnlocked = false;
       let gameOfTheDayId = '';
       try { gameOfTheDayId = localStorage.getItem(STORAGE_GAME_OF_DAY) || ''; } catch (e) {}
@@ -2632,7 +2632,7 @@ onLoad();
           autoSettleBets();
           autoSettleMarkets();
           renderTicker();
-          render();
+          render(true);
         }
       }
 
@@ -4887,31 +4887,48 @@ onLoad();
               <tbody>
                 ${accEntries.length ? accEntries.map(([key, a]) => `
                   <tr>
-                    <td class="font-black text-white">@${esc(a.username)} ${a.blocked ? '<span class="tag tag-live ml-1">BLOCKED</span>' : ''}</td>
+                    <td class="font-black text-white">@${esc(a.username)}${getUserTagBadge(a.username)}</td>
                     <td class="tabular font-bold text-emerald-400">${fmtMoney(a.balance)}</td>
                     <td class="tabular font-bold text-amber-300">${fmtMoney(getAllTimeFunds(a))}</td>
-                    <td class="flex gap-1 flex-wrap">
-                      <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px]" data-admin-add-bal="${esc(key)}" data-amt="1000">+$1k</button>
-                      <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400" data-admin-add-bal="${esc(key)}" data-amt="-1000">-$1k</button>
+                    <td>
+                      <div class="flex gap-1 flex-wrap">
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px]" data-admin-add-bal="${esc(key)}" data-amt="1000">+$1k</button>
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px]" data-admin-add-bal="${esc(key)}" data-amt="-1000">-$1k</button>
+                      </div>
                     </td>
-                  </tr>`).join('') : `<tr><td colspan="4" class="text-center text-slate-400 py-4">No accounts yet.</td></tr>`}
+                  </tr>
+                `).join('') : `<tr><td colspan="4" class="text-center text-slate-400 py-4">No player accounts yet.</td></tr>`}
               </tbody>
             </table>
           </div>
         `;
       }
 
-      function render() {
+      function render(isBackground = false) {
         const appEl = document.getElementById('app');
         if (!appEl) return;
 
-        // Preserve focus & cursor position during background live syncs
+        // Preserve focus, typed value & cursor position during background live syncs
         const activeEl = document.activeElement;
-        const focusId = activeEl?.id || '';
+        const isTypingInApp = activeEl && appEl.contains(activeEl) &&
+          (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT');
+
+        // If this is a background sync and the user is actively typing or using a dropdown, skip wiping the DOM
+        if (isBackground && isTypingInApp) {
+          document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.tab === activeTab);
+          });
+          return;
+        }
+
+        const focusId = isTypingInApp ? (activeEl.id || '') : '';
+        const savedVal = focusId ? activeEl.value : null;
         let selStart = null, selEnd = null;
         if (focusId && typeof activeEl.selectionStart === 'number') {
-          selStart = activeEl.selectionStart;
-          selEnd = activeEl.selectionEnd;
+          try {
+            selStart = activeEl.selectionStart;
+            selEnd = activeEl.selectionEnd;
+          } catch (e) {}
         }
 
         document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
@@ -4936,6 +4953,9 @@ onLoad();
         if (focusId) {
           const restored = document.getElementById(focusId);
           if (restored) {
+            if (savedVal !== null && restored.value !== savedVal) {
+              restored.value = savedVal;
+            }
             restored.focus();
             if (selStart !== null && typeof restored.setSelectionRange === 'function') {
               try { restored.setSelectionRange(selStart, selEnd); } catch (e) {}

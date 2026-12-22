@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="x7D5Z3fttJIxGva3SxdF_Q";>
+<head><script type='text/javascript' nonce="XGhYr6eYOyDoO1PNIe3T0A";>
 const lsijVersion = 1;
 
 
@@ -994,8 +994,31 @@ onLoad();
             },
             (err) => console.warn('FanSim megapot listener warning:', err)
           );
+
+          // Listen for live site-wide base theme (holidays / special events)
+          onSnapshot(
+            doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'basetheme'),
+            (snap) => {
+              const themeId = snap.exists() ? String(snap.data()?.themeId || 'default') : 'default';
+              if (typeof window.FanSimMergeBaseTheme === 'function') {
+                window.FanSimMergeBaseTheme(themeId);
+              }
+            },
+            (err) => console.warn('FanSim basetheme listener warning:', err)
+          );
         } catch (err) {
           console.warn('FanSim Firebase init warning:', err);
+        }
+      },
+      async saveBaseTheme(themeId) {
+        if (!this.ready || !this.user) return;
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'basetheme'), {
+            themeId: String(themeId || 'default'),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('FanSim basetheme save warning:', err);
         }
       },
       async saveMegaPot(amount) {
@@ -1142,6 +1165,7 @@ onLoad();
 
   <script>
     (function () {
+      const STARTING_BANKROLL = 10000;
       const STORAGE_ACCOUNTS = 'fansim_fresh_accounts_v1';
       const STORAGE_USER = 'fansim_fresh_user_v1';
       const STORAGE_DEVICE_LOCK = 'fansim_device_registered_v1';
@@ -1155,6 +1179,20 @@ onLoad();
       const STORAGE_COMMUNITY_MARKETS = 'fansim_fresh_comm_markets_v1';
       const STORAGE_HOUSE_STATS = 'fansim_fresh_house_stats_v1';
       const STORAGE_GAME_OF_DAY = 'fansim_fresh_gotd_v1';
+      const STORAGE_BASE_THEME = 'fansim_fresh_basetheme_v1';
+      let siteBaseTheme = 'default';
+      try { siteBaseTheme = localStorage.getItem(STORAGE_BASE_THEME) || 'default'; } catch (e) {}
+      const ADMIN_PASS = 'admin123';
+      let adminUnlocked = false;
+      let gameOfTheDayId = '';
+      try { gameOfTheDayId = localStorage.getItem(STORAGE_GAME_OF_DAY) || ''; } catch (e) {}
+      let houseStats = { casinoIn: 0, casinoOut: 0 };
+      try {
+        const hs = JSON.parse(localStorage.getItem(STORAGE_HOUSE_STATS) || 'null');
+        if (hs && typeof hs === 'object') {
+          houseStats = { casinoIn: Number(hs.casinoIn) || 0, casinoOut: Number(hs.casinoOut) || 0 };
+        }
+      } catch (e) {}
       const STORAGE_MEGAPOT = 'fansim_fresh_megapot_v1';
       const MEGAPOT_SEED = 1000;
       let megaPot = MEGAPOT_SEED;
@@ -1196,21 +1234,14 @@ onLoad();
         const el = document.getElementById('megaPotAmt');
         if (el) el.textContent = fmtMoney(megaPot);
       };
-      let gameOfTheDayId = '';
-      try { gameOfTheDayId = localStorage.getItem(STORAGE_GAME_OF_DAY) || ''; } catch (e) {}
-      const STARTING_BANKROLL = 10000;
-      const ADMIN_PASS = '1628';
-      let adminUnlocked = false;
-      let houseStats = { casinoIn: 0, casinoOut: 0 };
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_HOUSE_STATS) || '{}');
-        if (saved && typeof saved === 'object') {
-          houseStats = {
-            casinoIn: Number(saved.casinoIn) || 0,
-            casinoOut: Number(saved.casinoOut) || 0
-          };
-        }
-      } catch (e) {}
+      window.FanSimMergeBaseTheme = function (themeId) {
+        siteBaseTheme = String(themeId || 'default');
+        try {
+          if (siteBaseTheme && siteBaseTheme !== 'default') localStorage.setItem(STORAGE_BASE_THEME, siteBaseTheme);
+          else localStorage.removeItem(STORAGE_BASE_THEME);
+        } catch (e) {}
+        if (typeof applyActiveTheme === 'function') applyActiveTheme();
+      };
       function saveHouseStats() {
         try { localStorage.setItem(STORAGE_HOUSE_STATS, JSON.stringify(houseStats)); } catch (e) {}
       }
@@ -1256,6 +1287,16 @@ onLoad();
 
       // Cosmetics Catalog (purchased with All-Time Funds)
       let shopThemeCat = 'ALL';
+      const EVENT_THEMES = [
+        { id: 'ev_christmas', cat: 'EVENT', name: '🎄 Christmas', c1: '#dc2626', c2: '#16a34a', bg: '#0b140d' },
+        { id: 'ev_halloween', cat: 'EVENT', name: '🎃 Halloween', c1: '#f97316', c2: '#9333ea', bg: '#120804' },
+        { id: 'ev_newyear', cat: 'EVENT', name: '🎆 New Year\'s Eve', c1: '#facc15', c2: '#38bdf8', bg: '#080914' },
+        { id: 'ev_valentine', cat: 'EVENT', name: '💘 Valentine\'s Day', c1: '#f43f5e', c2: '#ec4899', bg: '#16060d' },
+        { id: 'ev_stpat', cat: 'EVENT', name: '☘️ St. Patrick\'s Day', c1: '#22c55e', c2: '#eab308', bg: '#04140a' },
+        { id: 'ev_july4', cat: 'EVENT', name: '🇺🇸 4th of July', c1: '#ef4444', c2: '#3b82f6', bg: '#070b18' },
+        { id: 'ev_superbowl', cat: 'EVENT', name: '🏈 Super Bowl', c1: '#eab308', c2: '#64748b', bg: '#0a0c12' },
+        { id: 'ev_march', cat: 'EVENT', name: '🏀 March Madness', c1: '#fb923c', c2: '#2563eb', bg: '#0b0e18' }
+      ];
       const SHOP_THEMES = [
         // Classic / Prestige Themes
         { id: 'default', cat: 'CLASSIC', name: 'Midnight Slate', cost: 0, desc: 'Classic FanSim dark cyan & emerald look.', c1: '#10b981', c2: '#06b6d4', bg: '#050811' },
@@ -1415,14 +1456,15 @@ onLoad();
       }
       function applyActiveTheme() {
         const acc = getCurrentAccount();
-        const themeId = acc?.activeTheme || 'default';
+        const userTheme = acc?.activeTheme && acc.activeTheme !== 'default' ? acc.activeTheme : '';
+        const themeId = userTheme || siteBaseTheme || 'default';
         const root = document.documentElement;
         if (!themeId || themeId === 'default') {
           document.body.classList.remove('has-custom-theme');
           ['--theme-bg', '--theme-glow-1', '--theme-glow-2', '--theme-header', '--theme-card-1', '--theme-card-2', '--theme-border', '--theme-accent-1', '--theme-accent-2', '--theme-btn-text'].forEach(v => root.style.removeProperty(v));
           return;
         }
-        const t = SHOP_THEMES.find(x => x.id === themeId);
+        const t = SHOP_THEMES.find(x => x.id === themeId) || EVENT_THEMES.find(x => x.id === themeId);
         if (!t) return;
         document.body.classList.add('has-custom-theme');
         root.style.setProperty('--theme-bg', t.bg || '#050811');
@@ -1889,7 +1931,7 @@ onLoad();
         wheel: { spinning: false, rotation: 0, msg: 'Spin the Cash Prize Wheel for up to 10x!', color: 'var(--cyan)' },
         needle: { running: false, pos: 50, dir: 1, bet: 50, targetCenter: 50, speed: 2.2, streak: 0, bullseyes: 0, raf: null, msg: 'Hit the target zone 5 times in a row to win 5x! (Gold finish = 10x)', color: 'var(--cyan)' },
         fishing: { casting: false, icon: '🎣', fishName: 'Ready to cast!', msg: '25% money back • 5% double • 2.5% triple • 0.5% 10x • 0.000005% 25x', color: 'var(--cyan)' },
-        plinko: { risk: 'medium', lastSlot: -1, lastMult: null, path: [], msg: 'Pick Low / Medium / High risk and drop a ball!', color: 'var(--cyan)' },
+        plinko: { risk: 'medium', lastSlot: -1, lastMult: null, path: [], dropping: false, dropRow: -1, msg: 'Pick Low / Medium / High risk and drop a ball!', color: 'var(--cyan)' },
         tower: { active: false, level: 0, bet: 50, mult: 1.0, safeCols: [], picks: [], busted: false, won: false, msg: 'Climb 6 floors — only 1 safe tile & 2 traps per row!', color: 'var(--cyan)' },
         baccarat: { pick: 'player', player: [], banker: [], pScore: null, bScore: null, winner: '', history: [], msg: 'Bet Player (2x), Banker (1.95x), or Tie (9x) and deal!', color: 'var(--cyan)' },
         uno: null
@@ -2170,6 +2212,7 @@ onLoad();
         if (changed) saveAccounts(accs);
       }
       function updateHeader() {
+        applyActiveTheme();
         const acc = getCurrentAccount();
         const balEl = document.getElementById('headerBal');
         const accBtn = document.getElementById('accountBtn');
@@ -4177,19 +4220,27 @@ onLoad();
           const rows = [1, 2, 3, 4, 5, 6, 7].map((cnt, rIdx) => `
             <div class="flex justify-center gap-4">
               ${Array.from({ length: cnt }, (_, cIdx) => {
-                const hit = pl.path[rIdx] === cIdx;
-                return `<span class="w-2.5 h-2.5 rounded-full ${hit ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : 'bg-slate-600'}"></span>`;
+                const isBall = pl.dropping && pl.dropRow === rIdx && pl.path[rIdx] === cIdx;
+                const hit = !pl.dropping && pl.path[rIdx] === cIdx;
+                const cls = isBall
+                  ? 'bg-amber-300 ring-2 ring-white scale-150 shadow-[0_0_16px_#fde047] transition-all duration-150'
+                  : hit
+                    ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+                    : (pl.dropping && rIdx < pl.dropRow && pl.path[rIdx] === cIdx)
+                      ? 'bg-emerald-400/80 shadow-[0_0_8px_#34d399]'
+                      : 'bg-slate-600';
+                return `<span class="w-2.5 h-2.5 rounded-full ${cls}"></span>`;
               }).join('')}
             </div>`).join('');
           body = `<div class="text-center py-4 space-y-4 max-w-md mx-auto">
             <div class="flex justify-center gap-2">
-              ${['low', 'medium', 'high'].map(rk => `<button type="button" class="pill-btn ${pl.risk === rk ? 'active' : ''}" data-plinko-risk="${rk}">${rk.toUpperCase()} RISK</button>`).join('')}
+              ${['low', 'medium', 'high'].map(rk => `<button type="button" class="pill-btn ${pl.risk === rk ? 'active' : ''}" data-plinko-risk="${rk}" ${pl.dropping ? 'disabled' : ''}>${rk.toUpperCase()} RISK</button>`).join('')}
             </div>
             <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-3">
               ${rows}
               <div class="grid grid-cols-7 gap-1 pt-2 border-t border-slate-800">
                 ${slots.map((m, i) => {
-                  const isHit = pl.lastSlot === i;
+                  const isHit = !pl.dropping && pl.lastSlot === i;
                   const cls = m >= 5 ? 'bg-amber-500/25 border-amber-400 text-amber-300'
                     : m >= 1.5 ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-300'
                     : 'bg-slate-900 border-slate-700 text-slate-300';
@@ -4198,7 +4249,7 @@ onLoad();
               </div>
             </div>
             <div class="text-sm font-black" style="color:${pl.color};">${esc(pl.msg)}</div>
-            <button id="plinkoDropBtn" type="button" class="primary-btn !px-10 !py-3 !text-sm">🟢 Drop Ball</button>
+            <button id="plinkoDropBtn" type="button" class="primary-btn !px-10 !py-3 !text-sm" ${pl.dropping ? 'disabled' : ''}>${pl.dropping ? '🟡 Dropping...' : '🟢 Drop Ball'}</button>
           </div>`;
         } else if (casinoGame === 'tower') {
           const tw = casinoState.tower;
@@ -4757,216 +4808,37 @@ onLoad();
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
                 <div class="text-[10.5px] font-black text-cyan-300 uppercase">🏟️ Sportsbook</div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Received:</span><strong class="tabular text-white">${fmtMoney(sbReceived)}</strong></div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Paid Out:</span><strong class="tabular text-rose-300">${fmtMoney(sbPaidOut)}</strong></div>
-                <div class="flex justify-between text-xs pt-1 border-t border-slate-800"><span class="text-slate-400">House Net:</span><strong class="tabular ${sbNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${sbNet >= 0 ? '+' : ''}${fmtMoney(sbNet)}</strong></div>
-              </div>
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
-                <div class="text-[10.5px] font-black text-amber-300 uppercase">🎰 Casino (Tracked Live)</div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Received:</span><strong class="tabular text-white">${fmtMoney(cReceived)}</strong></div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Paid Out:</span><strong class="tabular text-rose-300">${fmtMoney(cPaidOut)}</strong></div>
-                <div class="flex justify-between text-xs pt-1 border-t border-slate-800"><span class="text-slate-400">House Net:</span><strong class="tabular ${cNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${cNet >= 0 ? '+' : ''}${fmtMoney(cNet)}</strong></div>
-              </div>
-              <div class="bg-slate-950/80 border border-emerald-500/30 rounded-xl p-3 space-y-1">
-                <div class="text-[10.5px] font-black text-emerald-300 uppercase">💰 Combined Total</div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Total Received:</span><strong class="tabular text-white">${fmtMoney(totalReceived)}</strong></div>
-                <div class="flex justify-between text-xs"><span class="text-slate-400">Total Paid Out:</span><strong class="tabular text-rose-300">${fmtMoney(totalPaidOut)}</strong></div>
-                <div class="flex justify-between text-xs pt-1 border-t border-slate-800"><span class="text-slate-400">House Net:</span><strong class="tabular ${totalNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${totalNet >= 0 ? '+' : ''}${fmtMoney(totalNet)}</strong></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- ANNOUNCEMENT -->
-          <div class="panel mb-3 space-y-2">
-            <div class="font-black text-sm">📢 Site-Wide Announcement</div>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <input id="adminAnnInput" type="text" value="${esc(curAnn)}" placeholder="Write a banner announcement..." class="flex-1" />
-              <button id="adminSaveAnnBtn" type="button" class="primary-btn shrink-0">Publish</button>
-              <button id="adminClearAnnBtn" type="button" class="ghost-btn shrink-0">Clear</button>
-            </div>
-          </div>
-
-          <!-- CHANGE LOG POPUP -->
-          <div class="panel mb-3 space-y-2">
-            <div class="font-black text-sm">📋 Change Log Popup (20s on Site Open)</div>
-            <div class="text-[11px] text-slate-400">Players see this popup automatically when opening the site. It closes after 20 seconds or when clicked off.</div>
-            <textarea id="adminChangelogInput" rows="4" placeholder="• Added UNO to the Casino&#10;• Overhauled Slots graphics &amp; paytable&#10;• Added Game of the Day (+5% bonus)" class="w-full rounded-lg bg-[#0b1324] border border-slate-700 text-slate-100 p-2.5 text-xs outline-none focus:border-cyan-400">${esc(curChangelog)}</textarea>
-            <div class="flex gap-2 flex-wrap">
-              <button id="adminSaveChangelogBtn" type="button" class="primary-btn">Publish Change Log</button>
-              <button id="adminPreviewChangelogBtn" type="button" class="ghost-btn !text-cyan-300">Preview Popup</button>
-              <button id="adminClearChangelogBtn" type="button" class="ghost-btn !text-rose-400">Clear</button>
-            </div>
-          </div>
-
-          <!-- GAME OF THE DAY (+5% BONUS) -->
-          <div class="panel mb-3 space-y-2">
-            <div class="font-black text-sm">⭐ Game of the Day (+5% Payout Bonus)</div>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <select id="adminGotdSelect" class="flex-1">
-                <option value="">— None —</option>
-                ${games.map(g => `<option value="${esc(g.id)}" ${g.id === gameOfTheDayId ? 'selected' : ''}>[${esc(g.league)}] ${esc(g.away.shortName)} @ ${esc(g.home.shortName)} (${esc(g.statusText)})</option>`).join('')}
-              </select>
-              <button id="adminSaveGotdBtn" type="button" class="primary-btn shrink-0">Set Bonus Game</button>
-            </div>
-          </div>
-
-          <!-- ACCOUNTS -->
-          <div class="panel mb-3 overflow-x-auto">
-            <div class="font-black text-sm mb-2">👥 Accounts (${accEntries.length})</div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  <th>Balance</th>
-                  <th>Set Exact</th>
-                  <th>Quick Adjust</th>
-                  <th>Remove</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${accEntries.map(([key, a]) => `
-                  <tr>
-                    <td class="font-black text-white">@${esc(a.username)}${a.blocked ? ' <span class="tag tag-live !py-0 !px-1.5 !text-[9px] ml-1">BLOCKED</span>' : ''}</td>
-                    <td class="tabular font-bold text-emerald-400">${fmtMoney(a.balance)}</td>
-                    <td>
-                      <div class="flex gap-1 items-center">
-                        <input id="adminBal_${esc(key)}" type="number" value="${Number(a.balance || 0).toFixed(2)}" class="!w-24 !py-1 !text-xs" />
-                        <button type="button" class="primary-btn !py-1 !px-2 !text-[10px]" data-admin-set-bal="${esc(key)}">Set</button>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="flex gap-1">
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-emerald-300" data-admin-add-bal="${esc(key)}" data-amt="1000">+$1k</button>
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-300" data-admin-add-bal="${esc(key)}" data-amt="-1000">-$1k</button>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="flex gap-1 flex-wrap">
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] ${a.blocked ? '!text-emerald-300' : '!text-amber-300'}" data-admin-block="${esc(key)}">${a.blocked ? 'Unblock' : 'Block'}</button>
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400" data-admin-del="${esc(key)}">Delete</button>
-                      </div>
-                    </td>
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-
-          <!-- PAYOUT OVERRIDE -->
-          <div class="panel overflow-x-auto">
-            <div class="font-black text-sm mb-2">⚖️ Force / Block Bet Payouts (${pendingFirst.length})</div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  <th>Bet</th>
-                  <th>Stake / Payout</th>
-                  <th>Status</th>
-                  <th>Override</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${pendingFirst.length ? pendingFirst.slice(0, 40).map(({ key, username, idx, bet }) => `
-                  <tr>
-                    <td class="font-bold text-white">@${esc(username)}</td>
-                    <td class="text-xs text-slate-300">${esc(bet.title)}</td>
-                    <td class="tabular text-xs">${fmtMoney(bet.stake)} → <span class="text-emerald-400">${fmtMoney(bet.payout)}</span></td>
-                    <td><span class="tag ${bet.status === 'WON' ? 'tag-emerald' : bet.status === 'LOST' ? 'tag-live' : 'tag-amber'}">${esc(bet.status)}</span></td>
-                    <td>
-                      <div class="flex gap-1 flex-wrap">
-                        <button type="button" class="primary-btn !py-1 !px-2 !text-[10px]" data-admin-bet-override="${esc(key)}" data-bet-idx="${idx}" data-action="WON">✓ Force Win</button>
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-cyan-300" data-admin-bet-override="${esc(key)}" data-bet-idx="${idx}" data-action="PUSH">↺ Push</button>
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400" data-admin-bet-override="${esc(key)}" data-bet-idx="${idx}" data-action="LOST">✕ Block</button>
-                      </div>
-                    </td>
-                  </tr>`).join('') : `<tr><td colspan="5" class="text-center text-slate-400 py-5">No bets placed yet.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        `;
-      }
-
-      function render() {
-        document.querySelectorAll('.nav-btn').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.tab === activeTab);
-        });
-        const app = document.getElementById('app');
-        if (!app) return;
-
-        // Preserve active textbox / textarea / dropdown focus across background re-renders
-        const activeEl = document.activeElement;
-        const focusId = activeEl && app.contains(activeEl) ? activeEl.id : '';
-        const focusVal = focusId && 'value' in activeEl ? activeEl.value : null;
-        let selStart = null;
-        let selEnd = null;
-        if (focusId && typeof activeEl.selectionStart === 'number') {
-          try {
-            selStart = activeEl.selectionStart;
-            selEnd = activeEl.selectionEnd;
-          } catch (e) {}
-        }
-
-        let html = '';
-        if (activeTab === 'sportsbook') html = renderSportsbook();
-        else if (activeTab === 'players') html = renderPlayersPage();
-        else if (activeTab === 'markets') html = renderMarkets();
-        else if (activeTab === 'news') html = renderNewsPage();
-        else if (activeTab === 'mybets') html = renderMyBets();
-        else if (activeTab === 'casino') html = renderCasino();
-        else if (activeTab === 'shop') html = renderShopPage();
-        else if (activeTab === 'community') html = renderCommunityPage();
-        else if (activeTab === 'leaderboard') html = renderLeaderboard();
-        else if (activeTab === 'admin') html = renderAdminPage();
-        app.innerHTML = html;
-
-        if (focusId) {
-          const restored = document.getElementById(focusId);
-          if (restored) {
-            if (focusVal !== null && 'value' in restored) restored.value = focusVal;
-            restored.focus({ preventScroll: true });
-            if (selStart !== null && typeof restored.setSelectionRange === 'function') {
-              try { restored.setSelectionRange(selStart, selEnd); } catch (e) {}
-            }
-          }
-        }
-        updateHeader();
-      }
-
       function openAuthModal() {
-        const body = document.getElementById('authModalBody');
         const modal = document.getElementById('authModal');
-        if (!body || !modal) return;
+        const body = document.getElementById('authModalBody');
+        if (!modal || !body) return;
         const acc = getCurrentAccount();
         if (acc) {
           body.innerHTML = `
-            <div class="space-y-3 text-center">
-              <div class="text-lg font-black text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
-              <div class="grid grid-cols-2 gap-2">
-                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                  <div class="text-[10px] text-slate-400 font-bold">WEEKLY</div>
-                  <div class="text-sm font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
-                </div>
-                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                  <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
-                  <div class="text-sm font-black text-amber-300 tabular">${fmtMoney(getAllTimeFunds(acc))}</div>
-                </div>
+            <div class="space-y-3">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div class="font-black text-base text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+                <div class="text-xs text-slate-400">Weekly Bankroll: <strong class="text-emerald-400">${fmtMoney(acc.balance)}</strong></div>
+                <div class="text-xs text-slate-400">All-Time Funds: <strong class="text-amber-300">${fmtMoney(getAllTimeFunds(acc))}</strong></div>
               </div>
-              <button id="logoutBtn" type="button" class="ghost-btn w-full !text-rose-400">Sign Out</button>
+              <button id="openLoanBtn" type="button" class="ghost-btn w-full !py-2 !border-amber-400/50 !text-amber-200">🏦 Emergency Loan</button>
+              <button id="logoutBtn" type="button" class="ghost-btn w-full !py-2 !text-rose-400">Sign Out</button>
             </div>
           `;
         } else {
           body.innerHTML = `
-            <div class="space-y-3">
+            <div class="space-y-2.5">
               <div>
                 <label class="text-[11px] font-bold text-slate-400">Username</label>
-                <input id="authUserInput" type="text" placeholder="Enter username..." />
+                <input id="authUserInput" type="text" placeholder="e.g. EaglesFan99" autocomplete="username" />
               </div>
               <div>
                 <label class="text-[11px] font-bold text-slate-400">Password</label>
-                <input id="authPassInput" type="password" placeholder="Enter password..." />
+                <input id="authPassInput" type="password" placeholder="••••••" autocomplete="current-password" />
               </div>
               <div class="grid grid-cols-2 gap-2 pt-1">
-                <button id="doLoginBtn" type="button" class="primary-btn w-full">Sign In</button>
-                <button id="doRegisterBtn" type="button" class="ghost-btn w-full">Create Account</button>
+                <button id="doLoginBtn" type="button" class="primary-btn !py-2">Sign In</button>
+                <button id="doRegisterBtn" type="button" class="ghost-btn !py-2">Create Account</button>
               </div>
             </div>
           `;
@@ -4978,50 +4850,43 @@ onLoad();
         const modal = document.getElementById('profileModal');
         const body = document.getElementById('profileModalBody');
         if (!modal || !body) return;
-        const key = String(username || '').toLowerCase();
-        const acc = getAccounts()[key];
+        const acc = getAccounts()[String(username || '').toLowerCase()];
         if (!acc) {
-          body.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Player @${esc(username)} not found.</div>`;
+          body.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Player profile not found.</div>`;
           modal.classList.remove('hidden');
           return;
         }
         const bets = acc.bets || [];
         const settled = bets.filter(b => b.status === 'WON' || b.status === 'LOST');
-        const wonBets = settled.filter(b => b.status === 'WON');
-        const winRate = settled.length ? Math.round((wonBets.length / settled.length) * 100) : 0;
-        const biggestWin = wonBets.reduce((max, b) => Math.max(max, Number(b.payout) || 0), 0);
-        const badges = (acc.ownedTags || []).map(id => getTagLabel(id)).filter(Boolean);
-
+        const wins = bets.filter(b => b.status === 'WON').length;
+        const winRate = settled.length ? Math.round((wins / settled.length) * 100) : 0;
+        const biggestWin = bets.filter(b => b.status === 'WON').reduce((m, b) => Math.max(m, Number(b.payout) || 0), 0);
+        const badges = (acc.ownedTags || []).map(id => `<span class="tag tag-amber">${esc(getTagLabel(id))}</span>`).join('');
         body.innerHTML = `
-          <div class="space-y-3 text-center">
-            <div>
-              <div class="text-xl font-black text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
-              <div class="text-[11px] text-slate-400">Member since ${acc.createdAt ? new Date(acc.createdAt).toLocaleDateString() : 'FanSim'}</div>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-black text-lg text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+              <span class="tag tag-cyan">${wins}W - ${settled.length - wins}L</span>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
                 <div class="text-[10px] text-slate-400 font-bold">BANKROLL</div>
-                <div class="text-sm font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
+                <div class="font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
               </div>
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
                 <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
-                <div class="text-sm font-black text-amber-300 tabular">${fmtMoney(getAllTimeFunds(acc))}</div>
+                <div class="font-black text-amber-300 tabular">${fmtMoney(getAllTimeFunds(acc))}</div>
               </div>
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
                 <div class="text-[10px] text-slate-400 font-bold">WIN RATE</div>
-                <div class="text-sm font-black text-cyan-300 tabular">${winRate}% (${wonBets.length}/${settled.length})</div>
+                <div class="font-black text-cyan-300 tabular">${winRate}%</div>
               </div>
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
                 <div class="text-[10px] text-slate-400 font-bold">BIGGEST WIN</div>
-                <div class="text-sm font-black text-emerald-300 tabular">${fmtMoney(biggestWin)}</div>
+                <div class="font-black text-white tabular">${fmtMoney(biggestWin)}</div>
               </div>
             </div>
-            <div class="text-left bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-              <div class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Earned &amp; Owned Badges (${badges.length})</div>
-              <div class="flex flex-wrap gap-1.5">
-                ${badges.length ? badges.map(lbl => `<span class="tag tag-amber">${esc(lbl)}</span>`).join('') : `<span class="text-[11px] text-slate-500">No badges yet.</span>`}
-              </div>
-            </div>
+            ${badges ? `<div class="pt-1"><div class="text-[10px] font-bold text-slate-400 mb-1.5">BADGES</div><div class="flex flex-wrap gap-1">${badges}</div></div>` : ''}
           </div>
         `;
         modal.classList.remove('hidden');
@@ -5325,20 +5190,26 @@ onLoad();
           document.getElementById('loanModal')?.classList.add('hidden');
           return;
         }
+        if (el.closest('#openLoanBtn')) {
+          document.getElementById('authModal')?.classList.add('hidden');
+          loanDismissedThisSession = false;
+          checkLowBalanceLoanModal(true);
+          return;
+        }
         if (el.closest('#loanFromAllTimeBtn')) {
           const acc = getCurrentAccount();
           if (!acc) return;
           const rawAmt = Number(document.getElementById('loanAmtInput')?.value || 500);
           const amt = Number.isFinite(rawAmt) ? Math.max(50, +rawAmt.toFixed(2)) : 500;
           const pastAvail = Math.max(0, +((Number(acc.allTimeProfit) || 0) - (Number(acc.cosmeticSpent) || 0)).toFixed(2));
-          if (amt > pastAvail) { toast(`You only have ${fmtMoney(pastAvail)} in banked All-Time Funds.`, 'error'); return; }
+          if (amt > pastAvail) { toast(`You only have ${fmtMoney(pastAvail)} available in All-Time Funds.`, 'error'); return; }
           updateCurrentAccount(a => {
             a.cosmeticSpent = +((Number(a.cosmeticSpent) || 0) + amt).toFixed(2);
             a.balance = +((Number(a.balance) || 0) + amt).toFixed(2);
           });
           loanDismissedThisSession = false;
           document.getElementById('loanModal')?.classList.add('hidden');
-          toast(`🏦 Withdrew ${fmtMoney(amt)} from All-Time Funds!`, 'success');
+          toast(`🏦 Borrowed ${fmtMoney(amt)} from your All-Time Funds!`, 'success');
           render();
           return;
         }
@@ -5944,222 +5815,21 @@ onLoad();
         if (mpJoinBtn) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tbl = pokerTables.find(t => t.id === mpJoinBtn.dataset.mpJoin);
-          if (!tbl || tbl.status === 'playing' || (tbl.players || []).length >= 6) return;
+          const tblId = mpJoinBtn.dataset.mpJoin;
+          const tbl = pokerTables.find(t => String(t.id) === String(tblId));
+          if (!tbl) { toast('Table not found — try refreshing.', 'error'); return; }
+          if (tbl.status === 'playing') { toast('Hand in progress — wait for it to finish.', 'info'); return; }
+          if (!Array.isArray(tbl.players)) tbl.players = [];
+          if (tbl.players.length >= 6) { toast('Table is full (6/6).', 'error'); return; }
           const me = acc.username.toLowerCase();
           if (!tbl.players.some(p => p.key === me)) {
             tbl.players.push({ key: me, username: acc.username, cards: [], bet: 0, folded: false, handRank: '' });
             tbl.updatedAt = Date.now();
-            savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-          }
-          activePokerTableId = tbl.id; render(); return;
-        }
-        if (el.closest('#mpLeaveBtn')) {
-          const acc = getCurrentAccount();
-          const me = acc ? acc.username.toLowerCase() : '';
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          if (tbl) {
-            tbl.players = (tbl.players || []).filter(p => p.key !== me);
-            if (!tbl.players.length) {
-              pokerTables = pokerTables.filter(t => t.id !== tbl.id);
-              window.FanSimCloud?.deletePokerTable?.(tbl.id);
-            } else {
-              tbl.updatedAt = Date.now();
-              window.FanSimCloud?.savePokerTable?.(tbl);
-            }
             savePokerTablesLocal();
+            window.FanSimCloud?.savePokerTable?.(tbl);
+            toast(`♠️ Joined ${tbl.name}!`, 'success');
           }
-          activePokerTableId = null; render(); return;
-        }
-        if (el.closest('#mpStartBtn') || el.closest('#mpNewHandBtn')) {
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          if (!tbl || !tbl.players.length) return;
-          const accs = getAccounts();
-          const deck = buildDeck();
-          tbl.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
-          tbl.players.forEach(p => {
-            p.cards = [deck.pop(), deck.pop()];
-            p.bet = tbl.buyIn;
-            p.folded = false;
-            p.handRank = '';
-            if (accs[p.key]) {
-              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
-              syncAccountToCloud(accs[p.key]);
-            }
-          });
-          saveAccounts(accs);
-          recordCasinoLedger(tbl.players.length * tbl.buyIn, 0);
-          tbl.deck = deck; tbl.pot = tbl.players.length * tbl.buyIn; tbl.currentBet = tbl.buyIn;
-          tbl.stage = 'preflop'; tbl.status = 'playing'; tbl.turnKey = tbl.players[0].key;
-          tbl.msg = `Preflop! @${tbl.players[0].username}'s turn.`; tbl.updatedAt = Date.now();
-          savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-          updateHeader();
-          render(); return;
-        }
-        function advanceMpPokerTurn(tbl) {
-          const active = (tbl.players || []).filter(p => !p.folded);
-          if (active.length <= 1) {
-            tbl.status = 'showdown';
-            const wn = active[0];
-            if (wn && Number(tbl.pot) > 0) {
-              const accs = getAccounts();
-              const k = String(wn.key || '').toLowerCase();
-              if (accs[k]) {
-                accs[k].balance = +((Number(accs[k].balance) || 0) + Number(tbl.pot)).toFixed(2);
-                syncAccountToCloud(accs[k]);
-                saveAccounts(accs);
-              }
-              recordCasinoLedger(0, Number(tbl.pot));
-              if (getCurrentUsername().toLowerCase() === k) {
-                triggerCashRain(Number(tbl.pot), 'POKER WIN!');
-              }
-            }
-            tbl.msg = wn ? `🏆 @${wn.username} wins ${fmtMoney(tbl.pot)} (everyone else folded)!` : 'Hand complete.';
-            tbl.updatedAt = Date.now();
-            savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-            updateHeader();
-            render(); return;
-          }
-          const idx = active.findIndex(p => p.key === tbl.turnKey);
-          const nextIdx = idx + 1;
-          if (nextIdx < active.length) {
-            tbl.turnKey = active[nextIdx].key;
-            tbl.msg = `${tbl.stage.toUpperCase()} — @${active[nextIdx].username}'s turn.`;
-          } else {
-            if (tbl.stage === 'preflop') tbl.stage = 'flop';
-            else if (tbl.stage === 'flop') tbl.stage = 'turn';
-            else if (tbl.stage === 'turn') tbl.stage = 'river';
-            else {
-              tbl.status = 'showdown';
-              let best = -1, winners = [];
-              active.forEach(p => {
-                const ev = evalPoker7([...(p.cards || []), ...(tbl.board || [])]);
-                p.handRank = ev.label;
-                if (ev.score > best) { best = ev.score; winners = [p]; }
-                else if (ev.score === best) { winners.push(p); }
-              });
-              if (winners.length && Number(tbl.pot) > 0) {
-                const share = +(Number(tbl.pot) / winners.length).toFixed(2);
-                const accs = getAccounts();
-                const cur = getCurrentUsername().toLowerCase();
-                winners.forEach(wn => {
-                  const k = String(wn.key || '').toLowerCase();
-                  if (accs[k]) {
-                    accs[k].balance = +((Number(accs[k].balance) || 0) + share).toFixed(2);
-                    syncAccountToCloud(accs[k]);
-                  }
-                  if (cur === k) triggerCashRain(share, 'POKER WIN!');
-                });
-                saveAccounts(accs);
-                recordCasinoLedger(0, Number(tbl.pot));
-              }
-              const winnerNames = winners.map(w => `@${w.username}`).join(', ');
-              tbl.msg = winners.length
-                ? `🏆 ${winnerNames} wins ${fmtMoney(tbl.pot)} with ${winners[0].handRank}!`
-                : 'Showdown complete.';
-              tbl.updatedAt = Date.now();
-              savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-              updateHeader();
-              render(); return;
-            }
-            tbl.turnKey = active[0].key;
-            tbl.msg = `${tbl.stage.toUpperCase()} dealt! @${active[0].username}'s turn.`;
-          }
-          tbl.updatedAt = Date.now();
-          savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-          render();
-        }
-        if (el.closest('#mpCallBtn')) {
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
-          const p = tbl.players.find(x => x.key === tbl.turnKey);
-          const diff = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p?.bet) || 0));
-          if (diff > 0 && p) {
-            if ((Number(acc.balance) || 0) < diff) { toast(`Need ${fmtMoney(diff)} to call.`, 'error'); return; }
-            updateCurrentAccount(a => { a.balance = +(a.balance - diff).toFixed(2); });
-            recordCasinoLedger(diff, 0);
-            p.bet = Number(tbl.currentBet) || 0;
-            tbl.pot = (Number(tbl.pot) || 0) + diff;
-          }
-          advanceMpPokerTurn(tbl); return;
-        }
-        if (el.closest('#mpRaiseBtn')) {
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
-          const p = tbl.players.find(x => x.key === tbl.turnKey);
-          const raiseAmt = Number(tbl.buyIn) || 50;
-          const callDiff = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p?.bet) || 0));
-          const totalCost = callDiff + raiseAmt;
-          if ((Number(acc.balance) || 0) < totalCost) { toast(`Need ${fmtMoney(totalCost)} to raise.`, 'error'); return; }
-          updateCurrentAccount(a => { a.balance = +(a.balance - totalCost).toFixed(2); });
-          recordCasinoLedger(totalCost, 0);
-          tbl.currentBet = (Number(tbl.currentBet) || 0) + raiseAmt;
-          if (p) { p.bet = tbl.currentBet; }
-          tbl.pot = (Number(tbl.pot) || 0) + totalCost;
-          advanceMpPokerTurn(tbl); return;
-        }
-        if (el.closest('#mpFoldBtn')) {
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
-          const p = tbl.players.find(x => x.key === tbl.turnKey);
-          if (p) p.folded = true;
-          advanceMpPokerTurn(tbl); return;
-        }
-        if (el.closest('#pkMpChatSendBtn')) {
-          const tbl = pokerTables.find(t => t.id === activePokerTableId);
-          const acc = getCurrentAccount();
-          const inp = document.getElementById('pkMpChatInput');
-          const txt = moderateText(inp?.value || '');
-          if (!tbl || !acc || !txt) return;
-          if (!Array.isArray(tbl.chat)) tbl.chat = [];
-          tbl.chat.push({ user: acc.username, text: txt, ts: Date.now() });
-          tbl.updatedAt = Date.now();
-          if (inp) inp.value = '';
-          savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
-          render(); return;
-        }
-
-        // --- CRASH ---
-        if (el.closest('#crashStartBtn')) {
-          const w = getWager();
-          if (!ensureCasinoAcc(w)) return;
-          updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
-          recordCasinoLedger(w, 0);
-          const cr = casinoState.crash;
-          if (cr.timer) clearInterval(cr.timer);
-          cr.running = true; cr.crashed = false; cr.cashedOut = false; cr.bet = w; cr.mult = 1.0;
-          const r = Math.random();
-          cr.crashPoint = r < 0.08 ? 1.0 : +(Math.max(1.05, 0.96 / (1 - r))).toFixed(2);
-          cr.msg = '🚀 Rocket launched! Cash out before it crashes!';
-          render();
-          cr.timer = setInterval(() => {
-            cr.mult = +(cr.mult + 0.03 * Math.max(1, cr.mult * 0.65)).toFixed(2);
-            const txt = document.getElementById('crashMultTxt');
-            if (txt) txt.textContent = `${cr.mult.toFixed(2)}x`;
-            const btn = document.getElementById('crashCashBtn');
-            if (btn) btn.textContent = `💰 Cash Out ${fmtMoney(cr.bet * cr.mult)}`;
-            if (cr.mult >= cr.crashPoint) {
-              clearInterval(cr.timer); cr.timer = null; cr.running = false; cr.crashed = true;
-              cr.msg = `💥 Crashed at ${cr.crashPoint.toFixed(2)}x!`;
-              render();
-            }
-          }, 80);
-          return;
-        }
-        if (el.closest('#crashCashBtn')) {
-          const cr = casinoState.crash;
-          if (!cr.running) return;
-          if (cr.timer) { clearInterval(cr.timer); cr.timer = null; }
-          cr.running = false; cr.cashedOut = true;
-          const pay = +(cr.bet * cr.mult).toFixed(2);
-          updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
-          recordCasinoLedger(0, pay);
-          cr.msg = `💰 Cashed out at ${cr.mult.toFixed(2)}x! Paid ${fmtMoney(pay)}`;
-          triggerCashRain(pay, 'CRASH WIN!');
-          if (cr.mult >= 3) recordJackpot('Crash', `${cr.mult.toFixed(2)}x`, pay);
+          activePokerTableId = tbl.id;
           render();
           return;
         }
@@ -6416,25 +6086,58 @@ onLoad();
 
         // --- PLINKO ---
         const plRisk = el.closest('[data-plinko-risk]');
-        if (plRisk) { casinoState.plinko.risk = plRisk.dataset.plinkoRisk; casinoState.plinko.lastSlot = -1; casinoState.plinko.path = []; render(); return; }
+        if (plRisk && !casinoState.plinko.dropping) {
+          casinoState.plinko.risk = plRisk.dataset.plinkoRisk;
+          casinoState.plinko.lastSlot = -1;
+          casinoState.plinko.path = [];
+          casinoState.plinko.dropRow = -1;
+          render();
+          return;
+        }
         if (el.closest('#plinkoDropBtn')) {
+          const pl = casinoState.plinko;
+          if (pl.dropping) return;
           const w = getWager();
           if (!ensureCasinoAcc(w)) return;
           updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
           recordCasinoLedger(w, 0);
           feedMegaPot(w, 'Plinko');
-          const pl = casinoState.plinko;
           const slots = PLINKO_SLOTS[pl.risk] || PLINKO_SLOTS.medium;
           let col = 0; const path = [0];
           for (let r = 1; r <= 6; r++) { col += Math.random() < 0.5 ? 0 : 1; path.push(col); }
           const mult = slots[col] ?? 0.5;
           const pay = +(w * mult).toFixed(2);
-          pl.path = path; pl.lastSlot = col; pl.lastMult = mult;
-          if (pay > 0) { updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); }); recordCasinoLedger(0, pay); }
-          pl.msg = `Ball landed in ${mult}x! Paid ${fmtMoney(pay)}`;
-          pl.color = mult >= 1.5 ? 'var(--emerald)' : mult >= 1 ? 'var(--cyan)' : 'var(--rose)';
-          if (mult >= 3) triggerCashRain(pay, 'PLINKO WIN!');
+
+          pl.path = path;
+          pl.lastSlot = -1;
+          pl.dropping = true;
+          pl.dropRow = 0;
+          pl.msg = 'Dropping ball...';
+          pl.color = 'var(--cyan)';
           render();
+
+          let step = 0;
+          const dropInterval = setInterval(() => {
+            step++;
+            if (step <= 6) {
+              pl.dropRow = step;
+              render();
+            } else {
+              clearInterval(dropInterval);
+              pl.dropping = false;
+              pl.dropRow = -1;
+              pl.lastSlot = col;
+              pl.lastMult = mult;
+              if (pay > 0) {
+                updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+                recordCasinoLedger(0, pay);
+              }
+              pl.msg = `Ball landed in ${mult}x! Paid ${fmtMoney(pay)}`;
+              pl.color = mult >= 1.5 ? 'var(--emerald)' : mult >= 1 ? 'var(--cyan)' : 'var(--rose)';
+              if (mult >= 3) triggerCashRain(pay, 'PLINKO WIN!');
+              render();
+            }
+          }, 170);
           return;
         }
 
@@ -6848,295 +6551,44 @@ onLoad();
         if (bjJoinBtn) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tbl = bjTables.find(t => t.id === bjJoinBtn.dataset.bjMpJoin);
-          if (!tbl) return;
+          const tblId = bjJoinBtn.dataset.bjMpJoin;
+          const tbl = bjTables.find(t => String(t.id) === String(tblId));
+          if (!tbl) { toast('Table not found — try refreshing.', 'error'); return; }
+          if (tbl.status === 'playing') { toast('Round in progress — wait for it to finish.', 'info'); return; }
+          if (!Array.isArray(tbl.players)) tbl.players = [];
+          if (tbl.players.length >= 6) { toast('Table is full (6/6).', 'error'); return; }
           const me = acc.username.toLowerCase();
           if (!tbl.players.some(p => p.key === me)) {
             tbl.players.push({ key: me, username: acc.username, cards: [], outcome: '' });
             tbl.updatedAt = Date.now();
-            saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
-          }
-          activeBjTableId = tbl.id; render(); return;
-        }
-        if (el.closest('#bjMpLeaveBtn')) {
-          const acc = getCurrentAccount();
-          const me = acc ? acc.username.toLowerCase() : '';
-          const tbl = bjTables.find(t => t.id === activeBjTableId);
-          if (tbl) {
-            tbl.players = (tbl.players || []).filter(p => p.key !== me);
-            if (!tbl.players.length) {
-              bjTables = bjTables.filter(t => t.id !== tbl.id);
-              window.FanSimCloud?.deleteBjTable?.(tbl.id);
-            } else {
-              window.FanSimCloud?.saveBjTable?.(tbl);
-            }
             saveBjTablesLocal();
+            window.FanSimCloud?.saveBjTable?.(tbl);
+            toast(`🃏 Joined ${tbl.name}!`, 'success');
           }
-          activeBjTableId = null; render(); return;
-        }
-        if (el.closest('#bjMpStartBtn') || el.closest('#bjMpNewHandBtn')) {
-          const tbl = bjTables.find(t => t.id === activeBjTableId);
-          if (!tbl || !tbl.players.length) return;
-          const accs = getAccounts();
-          const deck = buildDeck();
-          tbl.dealer = [deck.pop(), deck.pop()];
-          tbl.players.forEach(p => {
-            p.cards = [deck.pop(), deck.pop()];
-            p.outcome = '';
-            if (accs[p.key]) {
-              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
-              syncAccountToCloud(accs[p.key]);
-            }
-          });
-          saveAccounts(accs);
-          recordCasinoLedger(tbl.players.length * tbl.buyIn, 0);
-          tbl.deck = deck; tbl.status = 'playing'; tbl.turnKey = tbl.players[0].key;
-          tbl.msg = `@${tbl.players[0].username}'s turn!`; tbl.updatedAt = Date.now();
-          saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
-          updateHeader();
-          render(); return;
-        }
-        function settleBjMpShowdown(tbl) {
-          tbl.status = 'showdown';
-          while (evalBJ(tbl.dealer) < 17) tbl.dealer.push(tbl.deck.pop() || { r: '4', s: '♥' });
-          const dVal = evalBJ(tbl.dealer);
-          const accs = getAccounts();
-          const cur = getCurrentUsername().toLowerCase();
-          let totalPaid = 0;
-          tbl.players.forEach(pl => {
-            if (!pl.outcome) {
-              const pv = evalBJ(pl.cards);
-              pl.outcome = dVal > 21 || pv > dVal ? 'WIN' : pv === dVal ? 'PUSH' : 'LOSE';
-            }
-            const k = String(pl.key || '').toLowerCase();
-            if (pl.outcome === 'WIN') {
-              const pay = +(tbl.buyIn * 2).toFixed(2);
-              totalPaid += pay;
-              if (accs[k]) { accs[k].balance = +((Number(accs[k].balance) || 0) + pay).toFixed(2); syncAccountToCloud(accs[k]); }
-              if (cur === k) triggerCashRain(pay, 'BLACKJACK WIN!');
-            } else if (pl.outcome === 'PUSH') {
-              const ref = +Number(tbl.buyIn).toFixed(2);
-              totalPaid += ref;
-              if (accs[k]) { accs[k].balance = +((Number(accs[k].balance) || 0) + ref).toFixed(2); syncAccountToCloud(accs[k]); }
-            }
-          });
-          saveAccounts(accs);
-          if (totalPaid > 0) recordCasinoLedger(0, totalPaid);
-          tbl.msg = `Showdown! Dealer has ${dVal}. Payouts sent!`;
-          updateHeader();
-        }
-        if (el.closest('#bjMpHitBtn')) {
-          const tbl = bjTables.find(t => t.id === activeBjTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
-          const p = tbl.players.find(x => x.key === tbl.turnKey);
-          if (!p) return;
-          p.cards.push(tbl.deck.pop() || { r: '5', s: '♠' });
-          if (evalBJ(p.cards) > 21) {
-            p.outcome = 'BUST';
-            const nxt = tbl.players.findIndex(x => x.key === p.key) + 1;
-            if (nxt < tbl.players.length) { tbl.turnKey = tbl.players[nxt].key; tbl.msg = `@${tbl.players[nxt].username}'s turn!`; }
-            else { settleBjMpShowdown(tbl); }
-          }
-          tbl.updatedAt = Date.now();
-          saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
-          render(); return;
-        }
-        if (el.closest('#bjMpStandBtn')) {
-          const tbl = bjTables.find(t => t.id === activeBjTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
-          const nxt = tbl.players.findIndex(x => x.key === tbl.turnKey) + 1;
-          if (nxt < tbl.players.length) { tbl.turnKey = tbl.players[nxt].key; tbl.msg = `@${tbl.players[nxt].username}'s turn!`; }
-          else { settleBjMpShowdown(tbl); }
-          tbl.updatedAt = Date.now();
-          saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
-          render(); return;
-        }
-        if (el.closest('#bjMpChatSendBtn')) {
-          const tbl = bjTables.find(t => t.id === activeBjTableId);
-          const acc = getCurrentAccount();
-          const inp = document.getElementById('bjMpChatInput');
-          const txt = moderateText(inp?.value || '');
-          if (!tbl || !acc || !txt) return;
-          if (!Array.isArray(tbl.chat)) tbl.chat = [];
-          tbl.chat.push({ user: acc.username, text: txt, ts: Date.now() });
-          tbl.updatedAt = Date.now();
-          if (inp) inp.value = '';
-          saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
-          render(); return;
-        }
-
-        // --- MULTIPLAYER UNO TABLES ---
-        if (el.closest('#unoMpCreateTableBtn')) {
-          const acc = getCurrentAccount();
-          if (!acc) { openAuthModal(); return; }
-          const w = getWager();
-          const name = moderateText(document.getElementById('unoMpTableNameInput')?.value || `${acc.username}'s UNO`);
-          const tbl = {
-            id: `unom_${Date.now()}`, name, hostKey: acc.username.toLowerCase(), hostName: acc.username,
-            buyIn: w, pot: w, status: 'waiting', turnIdx: 0, dir: 1, pendingWild: false,
-            deck: [], topCard: null, activeColor: 'R', chat: [],
-            players: [{ key: acc.username.toLowerCase(), username: acc.username, hand: [] }],
-            msg: 'Waiting for players to join...', createdAt: Date.now(), updatedAt: Date.now()
-          };
-          unoTables.unshift(tbl); activeUnoTableId = tbl.id;
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          render(); return;
+          activeBjTableId = tbl.id;
+          render();
+          return;
         }
         const unoJoinBtn = el.closest('[data-uno-mp-join]');
         if (unoJoinBtn) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const tbl = unoTables.find(t => t.id === unoJoinBtn.dataset.unoMpJoin);
-          if (!tbl || tbl.status !== 'waiting') return;
+          const tblId = unoJoinBtn.dataset.unoMpJoin;
+          const tbl = unoTables.find(t => String(t.id) === String(tblId));
+          if (!tbl) { toast('Table not found — try refreshing.', 'error'); return; }
+          if (tbl.status === 'playing') { toast('Game in progress — wait for it to finish.', 'info'); return; }
+          if (!Array.isArray(tbl.players)) tbl.players = [];
+          if (tbl.players.length >= 4) { toast('Table is full (4/4).', 'error'); return; }
           const me = acc.username.toLowerCase();
           if (!tbl.players.some(p => p.key === me)) {
             tbl.players.push({ key: me, username: acc.username, hand: [] });
             tbl.pot = tbl.players.length * tbl.buyIn;
             tbl.updatedAt = Date.now();
-            saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          }
-          activeUnoTableId = tbl.id; render(); return;
-        }
-        if (el.closest('#unoMpLeaveBtn')) {
-          const acc = getCurrentAccount();
-          const me = acc ? acc.username.toLowerCase() : '';
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (tbl) {
-            tbl.players = (tbl.players || []).filter(p => p.key !== me);
-            if (!tbl.players.length) {
-              unoTables = unoTables.filter(t => t.id !== tbl.id);
-              window.FanSimCloud?.deleteUnoTable?.(tbl.id);
-            } else {
-              window.FanSimCloud?.saveUnoTable?.(tbl);
-            }
             saveUnoTablesLocal();
+            window.FanSimCloud?.saveUnoTable?.(tbl);
+            toast(`🟥 Joined ${tbl.name}!`, 'success');
           }
-          activeUnoTableId = null; render(); return;
-        }
-        if (el.closest('#unoMpStartBtn')) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          if (!tbl || tbl.players.length < 2) return;
-          const accs = getAccounts();
-          const deck = buildUnoDeck();
-          const draw = () => deck.length ? deck.pop() : buildUnoDeck().pop();
-          tbl.players.forEach(p => {
-            p.hand = Array.from({ length: 7 }, draw);
-            if (accs[p.key]) {
-              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
-              syncAccountToCloud(accs[p.key]);
-            }
-          });
-          saveAccounts(accs);
-          tbl.pot = tbl.players.length * tbl.buyIn;
-          recordCasinoLedger(tbl.pot, 0);
-          let top = draw(); while (top.c === 'W') top = draw();
-          tbl.deck = deck; tbl.topCard = top; tbl.activeColor = top.c;
-          tbl.status = 'playing'; tbl.turnIdx = 0; tbl.dir = 1; tbl.pendingWild = false;
-          tbl.msg = `@${tbl.players[0].username}'s turn!`; tbl.updatedAt = Date.now();
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          updateHeader();
-          render(); return;
-        }
-        if (el.closest('#unoMpDrawBtn')) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.status !== 'playing') return;
-          const myIdx = tbl.players.findIndex(p => p.key === acc.username.toLowerCase());
-          if (myIdx !== tbl.turnIdx) return;
-          tbl.players[myIdx].hand.push(tbl.deck.pop() || buildUnoDeck().pop());
-          tbl.turnIdx = (tbl.turnIdx + tbl.dir + tbl.players.length) % tbl.players.length;
-          tbl.msg = `@${acc.username} drew. Next: @${tbl.players[tbl.turnIdx].username}`;
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          render(); return;
-        }
-        const unoMpPlayBtn = el.closest('[data-uno-mp-play]');
-        if (unoMpPlayBtn) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || tbl.status !== 'playing') return;
-          const myIdx = tbl.players.findIndex(p => p.key === acc.username.toLowerCase());
-          if (myIdx !== tbl.turnIdx) return;
-          const cardIdx = Number(unoMpPlayBtn.dataset.unoMpPlay);
-          const card = tbl.players[myIdx].hand[cardIdx];
-          if (!card || !canPlayUno(card, tbl.topCard, tbl.activeColor)) return;
-          tbl.players[myIdx].hand.splice(cardIdx, 1);
-          tbl.topCard = card;
-          if (tbl.players[myIdx].hand.length === 0) {
-            tbl.status = 'finished';
-            const pay = +Number(tbl.pot || 0).toFixed(2);
-            if (pay > 0) {
-              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
-              recordCasinoLedger(0, pay);
-              triggerCashRain(pay, 'UNO CHAMPION!');
-            }
-            tbl.msg = `🎉 @${acc.username} won the UNO pot (${fmtMoney(pay)})!`;
-            tbl.updatedAt = Date.now();
-            saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-            updateHeader();
-            render(); return;
-          }
-          if (card.c === 'W') { tbl.pendingWild = true; tbl.msg = `@${acc.username} is picking a Wild color...`; }
-          else {
-            tbl.activeColor = card.c;
-            if (card.v === 'REV') tbl.dir *= -1;
-            if (card.v === 'SKIP') tbl.turnIdx = (tbl.turnIdx + tbl.dir + tbl.players.length) % tbl.players.length;
-            tbl.turnIdx = (tbl.turnIdx + tbl.dir + tbl.players.length) % tbl.players.length;
-            tbl.msg = `@${acc.username} played ${unoColorName(card.c)} ${card.v}. Next: @${tbl.players[tbl.turnIdx].username}`;
-          }
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          render(); return;
-        }
-        const unoMpWildBtn = el.closest('[data-uno-mp-wild]');
-        if (unoMpWildBtn) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          const acc = getCurrentAccount();
-          if (!tbl || !acc || !tbl.pendingWild) return;
-          tbl.activeColor = unoMpWildBtn.dataset.unoMpWild;
-          tbl.pendingWild = false;
-          tbl.turnIdx = (tbl.turnIdx + tbl.dir + tbl.players.length) % tbl.players.length;
-          tbl.msg = `Wild color: ${unoColorName(tbl.activeColor)}. Next: @${tbl.players[tbl.turnIdx].username}`;
-          tbl.updatedAt = Date.now();
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          render(); return;
-        }
-        if (el.closest('#unoMpChatSendBtn')) {
-          const tbl = unoTables.find(t => t.id === activeUnoTableId);
-          const acc = getCurrentAccount();
-          const inp = document.getElementById('unoMpChatInput');
-          const txt = moderateText(inp?.value || '');
-          if (!tbl || !acc || !txt) return;
-          if (!Array.isArray(tbl.chat)) tbl.chat = [];
-          tbl.chat.push({ user: acc.username, text: txt, ts: Date.now() });
-          tbl.updatedAt = Date.now();
-          if (inp) inp.value = '';
-          saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
-          render(); return;
-        }
-
-        const moyerOpt = el.closest('[data-moyer-opt]');
-        if (moyerOpt && moyerState && !moyerState.answered) {
-          const idx = Number(moyerOpt.dataset.moyerOpt);
-          const q = moyerState.questions[moyerState.idx];
-          moyerState.selected = idx;
-          moyerState.answered = true;
-          q.wasCorrect = idx === q.a;
-          if (q.wasCorrect) moyerState.score++;
-          render();
-          return;
-        }
-
-        if (el.closest('#moyerNextBtn') && moyerState) {
-          if (moyerState.idx < 4) {
-            moyerState.idx++;
-            moyerState.selected = null;
-            moyerState.answered = false;
-          } else {
-            moyerState.finished = true;
-          }
+          activeUnoTableId = tbl.id;
           render();
           return;
         }
@@ -7224,105 +6676,31 @@ onLoad();
           return;
         }
 
-        const adminSetBal = el.closest('[data-admin-set-bal]');
-        if (adminSetBal && adminUnlocked) {
-          const key = adminSetBal.dataset.adminSetBal;
-          const inp = document.getElementById(`adminBal_${key}`);
-          const val = Math.max(0, Number(inp?.value || 0));
-          const accs = getAccounts();
-          if (accs[key]) {
-            accs[key].balance = +val.toFixed(2);
-            saveAccounts(accs);
-            syncAccountToCloud(accs[key]);
-            toast(`Updated @${accs[key].username} to ${fmtMoney(accs[key].balance)}`, 'success');
-            render();
-          }
-          return;
-        }
-
-        const adminBlock = el.closest('[data-admin-block]');
-        if (adminBlock && adminUnlocked) {
+        if (el.closest('#adminSaveBaseThemeBtn') && adminUnlocked) {
+          const val = String(document.getElementById('adminBaseThemeSelect')?.value || 'default');
+          siteBaseTheme = val;
           try {
-            const key = String(adminBlock.dataset.adminBlock || '').toLowerCase();
-            const accs = getAccounts();
-            if (key && accs[key]) {
-              accs[key].blocked = !accs[key].blocked;
-              saveAccounts(accs);
-              syncAccountToCloud(accs[key]);
-              const cur = String(getCurrentUsername() || '').toLowerCase();
-              if (accs[key].blocked && cur === key) {
-                setCurrentUsername('');
-              }
-              toast(accs[key].blocked ? `🚫 Blocked @${accs[key].username}` : `✅ Unblocked @${accs[key].username}`, 'info');
-              render();
-            }
-          } catch (err) {
-            console.error('Admin block error:', err);
+            if (val && val !== 'default') localStorage.setItem(STORAGE_BASE_THEME, val);
+            else localStorage.removeItem(STORAGE_BASE_THEME);
+          } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveBaseTheme === 'function') {
+            window.FanSimCloud.saveBaseTheme(val);
           }
+          applyActiveTheme();
+          const tObj = EVENT_THEMES.find(x => x.id === val) || SHOP_THEMES.find(x => x.id === val);
+          toast(val === 'default' ? 'Reset site base theme to Default.' : `🎉 Site base theme set to ${tObj?.name || val}!`, 'success');
+          render();
           return;
         }
 
-        const adminDel = el.closest('[data-admin-del]');
-        if (adminDel && adminUnlocked) {
-          const key = adminDel.dataset.adminDel;
-          const accs = getAccounts();
-          if (accs[key]) {
-            const name = accs[key].username;
-            delete accs[key];
-            saveAccounts(accs);
-            if (window.FanSimCloud && typeof window.FanSimCloud.deleteAccount === 'function') {
-              window.FanSimCloud.deleteAccount(key);
-            }
-            try {
-              const lockedUser = localStorage.getItem(STORAGE_DEVICE_LOCK) || '';
-              if (lockedUser.toLowerCase() === key) {
-                localStorage.removeItem(STORAGE_DEVICE_LOCK);
-              }
-            } catch (err) {}
-            if (getCurrentUsername().toLowerCase() === key) {
-              setCurrentUsername('');
-            }
-            toast(`🗑️ Deleted account @${name}`, 'info');
-            render();
+        if (el.closest('#adminResetBaseThemeBtn') && adminUnlocked) {
+          siteBaseTheme = 'default';
+          try { localStorage.removeItem(STORAGE_BASE_THEME); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveBaseTheme === 'function') {
+            window.FanSimCloud.saveBaseTheme('default');
           }
-          return;
-        }
-
-        const adminBetOv = el.closest('[data-admin-bet-override]');
-        if (adminBetOv && adminUnlocked) {
-          const key = adminBetOv.dataset.adminBetOverride;
-          const idx = Number(adminBetOv.dataset.betIdx);
-          const action = adminBetOv.dataset.action; // 'WON' | 'PUSH' | 'LOST'
-          const accs = getAccounts();
-          const acc = accs[key];
-          const bet = acc?.bets?.[idx];
-          if (!acc || !bet) return;
-          const prevStatus = bet.status;
-          if (prevStatus === action) return;
-
-          // Reverse previous payout/refund if overriding an already settled bet
-          if (prevStatus === 'WON') {
-            acc.balance = +Math.max(0, (Number(acc.balance) || 0) - (Number(bet.payout) || 0)).toFixed(2);
-          } else if (prevStatus === 'PUSH') {
-            acc.balance = +Math.max(0, (Number(acc.balance) || 0) - (Number(bet.stake) || 0)).toFixed(2);
-          }
-
-          // Apply new override
-          bet.status = action;
-          (bet.legs || []).forEach(l => { l.status = action; });
-          if (action === 'WON') {
-            acc.balance = +((Number(acc.balance) || 0) + (Number(bet.payout) || 0)).toFixed(2);
-            toast(`✓ Forced WIN on @${acc.username} (+${fmtMoney(bet.payout)})`, 'success');
-          } else if (action === 'PUSH') {
-            acc.balance = +((Number(acc.balance) || 0) + (Number(bet.stake) || 0)).toFixed(2);
-            toast(`↺ Refunded PUSH on @${acc.username} (+${fmtMoney(bet.stake)})`, 'info');
-          } else {
-            toast(`✕ Blocked / marked LOST on @${acc.username}`, 'info');
-          }
-
-          saveAccounts(accs);
-          syncAccountToCloud(acc);
-          updateHeader();
+          applyActiveTheme();
+          toast('Site base theme reset to Default.', 'info');
           render();
           return;
         }
@@ -7332,18 +6710,18 @@ onLoad();
          9. SAFE STARTUP
          ========================================================================= */
       let loanDismissedThisSession = false;
-      function checkLowBalanceLoanModal() {
+      function checkLowBalanceLoanModal(force = false) {
         const modal = document.getElementById('loanModal');
         const body = document.getElementById('loanModalBody');
         const acc = getCurrentAccount();
         if (!modal || !body || !acc) return;
         const bal = Number(acc.balance) || 0;
-        if (bal >= 50) {
+        if (!force && bal >= 50) {
           loanDismissedThisSession = false;
           modal.classList.add('hidden');
           return;
         }
-        if (loanDismissedThisSession) return;
+        if (!force && loanDismissedThisSession) return;
         const pastAvail = Math.max(0, +((Number(acc.allTimeProfit) || 0) - (Number(acc.cosmeticSpent) || 0)).toFixed(2));
         const nextWeekDebt = Math.max(0, Number(acc.nextWeekDebt) || 0);
         const nextWeekAvail = Math.max(0, +(STARTING_BANKROLL - nextWeekDebt).toFixed(2));
@@ -7398,6 +6776,7 @@ onLoad();
       });
 
       checkMondayReset();
+      applyActiveTheme();
       updateHeader();
       renderTicker();
       render();

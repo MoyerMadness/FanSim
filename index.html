@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="w6CSY1rEuKyP8qWtUPaBrQ";>
+<head><script type='text/javascript' nonce="x7D5Z3fttJIxGva3SxdF_Q";>
 const lsijVersion = 1;
 
 
@@ -2146,6 +2146,7 @@ onLoad();
         saveAccounts(accs);
         syncAccountToCloud(accs[k]);
         updateHeader();
+        if (typeof checkLowBalanceLoanModal === 'function') checkLowBalanceLoanModal();
         return accs[k];
       }
       function checkMondayReset() {
@@ -2379,18 +2380,29 @@ onLoad();
         }
         return 0;
       }
-      function evalPoker7(cards) {
-        const rv = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
+      function evalPoker5(cards) {
+        const rv = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
+        const ranks = cards.map(c => rv[String(c.r).toUpperCase()] || Number(c.r) || 0).sort((a, b) => b - a);
+        const isFlush = cards.every(c => c.s === cards[0].s);
         const counts = {};
-        const suits = {};
-        for (const c of (cards || [])) {
-          const v = rv[c.r] || 0;
-          counts[v] = (counts[v] || 0) + 1;
-          if (!suits[c.s]) suits[c.s] = [];
-          suits[c.s].push(v);
+        for (const r of ranks) counts[r] = (counts[r] || 0) + 1;
+        const groups = Object.entries(counts)
+          .map(([v, cnt]) => ({ v: Number(v), cnt }))
+          .sort((a, b) => b.cnt - a.cnt || b.v - a.v);
+
+        const uniq = Array.from(new Set(ranks));
+        let isStraight = false;
+        let straightHigh = 0;
+        if (uniq.length === 5) {
+          if (uniq[0] - uniq[4] === 4) {
+            isStraight = true;
+            straightHigh = uniq[0];
+          } else if (uniq[0] === 14 && uniq[1] === 5 && uniq[2] === 4 && uniq[3] === 3 && uniq[4] === 2) {
+            isStraight = true;
+            straightHigh = 5;
+          }
         }
 
-        // Encode up to 5 tiebreaker kickers safely in base-15 (max value ~759,374 < 1,000,000)
         const pack = (tier, kickers) => {
           let score = tier * 1000000;
           for (let i = 0; i < 5; i++) {
@@ -2399,49 +2411,58 @@ onLoad();
           return score;
         };
 
-        const allVals = cards.map(c => rv[c.r]).sort((a, b) => b - a);
-        const flushSuit = Object.keys(suits).find(s => suits[s].length >= 5);
-        if (flushSuit) {
-          const fVals = suits[flushSuit].sort((a, b) => b - a);
-          const sfHigh = getStraightHigh(fVals);
-          if (sfHigh === 14) return { score: pack(9, [sfHigh]), label: 'Royal Flush' };
-          if (sfHigh > 0) return { score: pack(8, [sfHigh]), label: 'Straight Flush' };
+        if (isFlush && isStraight) {
+          return straightHigh === 14
+            ? { score: pack(9, [straightHigh]), label: 'Royal Flush' }
+            : { score: pack(8, [straightHigh]), label: 'Straight Flush' };
         }
-
-        const groups = Object.entries(counts)
-          .map(([v, cnt]) => ({ v: Number(v), cnt }))
-          .sort((a, b) => b.cnt - a.cnt || b.v - a.v);
-
         if (groups[0]?.cnt === 4) {
-          const kicker = allVals.find(v => v !== groups[0].v) || 0;
-          return { score: pack(7, [groups[0].v, kicker]), label: 'Four of a Kind' };
+          return { score: pack(7, [groups[0].v, groups[1]?.v || 0]), label: 'Four of a Kind' };
         }
-        if (groups[0]?.cnt === 3 && groups[1]?.cnt >= 2) {
+        if (groups[0]?.cnt === 3 && groups[1]?.cnt === 2) {
           return { score: pack(6, [groups[0].v, groups[1].v]), label: 'Full House' };
         }
-        if (flushSuit) {
-          const fVals = suits[flushSuit].sort((a, b) => b - a);
-          return { score: pack(5, fVals.slice(0, 5)), label: 'Flush' };
+        if (isFlush) {
+          return { score: pack(5, ranks), label: 'Flush' };
         }
-        const stHigh = getStraightHigh(allVals);
-        if (stHigh > 0) {
-          return { score: pack(4, [stHigh]), label: 'Straight' };
+        if (isStraight) {
+          return { score: pack(4, [straightHigh]), label: 'Straight' };
         }
         if (groups[0]?.cnt === 3) {
-          const kickers = allVals.filter(v => v !== groups[0].v).slice(0, 2);
-          return { score: pack(3, [groups[0].v, ...kickers]), label: 'Three of a Kind' };
+          return { score: pack(3, [groups[0].v, groups[1]?.v || 0, groups[2]?.v || 0]), label: 'Three of a Kind' };
         }
         if (groups[0]?.cnt === 2 && groups[1]?.cnt === 2) {
           const hi = Math.max(groups[0].v, groups[1].v);
           const lo = Math.min(groups[0].v, groups[1].v);
-          const kicker = allVals.find(v => v !== hi && v !== lo) || 0;
-          return { score: pack(2, [hi, lo, kicker]), label: 'Two Pair' };
+          return { score: pack(2, [hi, lo, groups[2]?.v || 0]), label: 'Two Pair' };
         }
         if (groups[0]?.cnt === 2) {
-          const kickers = allVals.filter(v => v !== groups[0].v).slice(0, 3);
-          return { score: pack(1, [groups[0].v, ...kickers]), label: 'One Pair' };
+          return { score: pack(1, [groups[0].v, groups[1]?.v || 0, groups[2]?.v || 0, groups[3]?.v || 0]), label: 'One Pair' };
         }
-        return { score: pack(0, allVals.slice(0, 5)), label: 'High Card' };
+        return { score: pack(0, ranks), label: 'High Card' };
+      }
+      function evalPoker7(cards) {
+        const list = (cards || []).filter(c => c && c.r && c.s);
+        if (list.length < 5) {
+          const rv = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
+          const top = list.map(c => rv[String(c.r).toUpperCase()] || 0).sort((a, b) => b - a);
+          return { score: top[0] || 0, label: 'High Card' };
+        }
+        let best = null;
+        const n = list.length;
+        for (let i = 0; i < n - 4; i++) {
+          for (let j = i + 1; j < n - 3; j++) {
+            for (let k = j + 1; k < n - 2; k++) {
+              for (let l = k + 1; l < n - 1; l++) {
+                for (let m = l + 1; m < n; m++) {
+                  const ev = evalPoker5([list[i], list[j], list[k], list[l], list[m]]);
+                  if (!best || ev.score > best.score) best = ev;
+                }
+              }
+            }
+          }
+        }
+        return best || { score: 0, label: 'High Card' };
       }
 
       function parseEspnEvent(ev, lg) {
@@ -4953,6 +4974,59 @@ onLoad();
         modal.classList.remove('hidden');
       }
 
+      function openProfileModal(username) {
+        const modal = document.getElementById('profileModal');
+        const body = document.getElementById('profileModalBody');
+        if (!modal || !body) return;
+        const key = String(username || '').toLowerCase();
+        const acc = getAccounts()[key];
+        if (!acc) {
+          body.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Player @${esc(username)} not found.</div>`;
+          modal.classList.remove('hidden');
+          return;
+        }
+        const bets = acc.bets || [];
+        const settled = bets.filter(b => b.status === 'WON' || b.status === 'LOST');
+        const wonBets = settled.filter(b => b.status === 'WON');
+        const winRate = settled.length ? Math.round((wonBets.length / settled.length) * 100) : 0;
+        const biggestWin = wonBets.reduce((max, b) => Math.max(max, Number(b.payout) || 0), 0);
+        const badges = (acc.ownedTags || []).map(id => getTagLabel(id)).filter(Boolean);
+
+        body.innerHTML = `
+          <div class="space-y-3 text-center">
+            <div>
+              <div class="text-xl font-black text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+              <div class="text-[11px] text-slate-400">Member since ${acc.createdAt ? new Date(acc.createdAt).toLocaleDateString() : 'FanSim'}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold">BANKROLL</div>
+                <div class="text-sm font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
+                <div class="text-sm font-black text-amber-300 tabular">${fmtMoney(getAllTimeFunds(acc))}</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold">WIN RATE</div>
+                <div class="text-sm font-black text-cyan-300 tabular">${winRate}% (${wonBets.length}/${settled.length})</div>
+              </div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold">BIGGEST WIN</div>
+                <div class="text-sm font-black text-emerald-300 tabular">${fmtMoney(biggestWin)}</div>
+              </div>
+            </div>
+            <div class="text-left bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+              <div class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Earned &amp; Owned Badges (${badges.length})</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${badges.length ? badges.map(lbl => `<span class="tag tag-amber">${esc(lbl)}</span>`).join('') : `<span class="text-[11px] text-slate-500">No badges yet.</span>`}
+              </div>
+            </div>
+          </div>
+        `;
+        modal.classList.remove('hidden');
+      }
+
       function renderSlipModal() {
         const body = document.getElementById('slipBody');
         const footer = document.getElementById('slipFooter');
@@ -5013,6 +5087,11 @@ onLoad();
         }
         if (el.id === 'slipModal') { document.getElementById('slipModal')?.classList.add('hidden'); return; }
         if (el.id === 'authModal') { document.getElementById('authModal')?.classList.add('hidden'); return; }
+        if (el.id === 'loanModal') {
+          loanDismissedThisSession = true;
+          document.getElementById('loanModal')?.classList.add('hidden');
+          return;
+        }
         const jumpBtn = el.closest('[data-jump-game]');
         if (jumpBtn) {
           const gid = jumpBtn.dataset.jumpGame;
@@ -5895,13 +5974,26 @@ onLoad();
         if (el.closest('#mpStartBtn') || el.closest('#mpNewHandBtn')) {
           const tbl = pokerTables.find(t => t.id === activePokerTableId);
           if (!tbl || !tbl.players.length) return;
+          const accs = getAccounts();
           const deck = buildDeck();
           tbl.board = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
-          tbl.players.forEach(p => { p.cards = [deck.pop(), deck.pop()]; p.bet = tbl.buyIn; p.folded = false; p.handRank = ''; });
+          tbl.players.forEach(p => {
+            p.cards = [deck.pop(), deck.pop()];
+            p.bet = tbl.buyIn;
+            p.folded = false;
+            p.handRank = '';
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          recordCasinoLedger(tbl.players.length * tbl.buyIn, 0);
           tbl.deck = deck; tbl.pot = tbl.players.length * tbl.buyIn; tbl.currentBet = tbl.buyIn;
           tbl.stage = 'preflop'; tbl.status = 'playing'; tbl.turnKey = tbl.players[0].key;
           tbl.msg = `Preflop! @${tbl.players[0].username}'s turn.`; tbl.updatedAt = Date.now();
           savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
+          updateHeader();
           render(); return;
         }
         function advanceMpPokerTurn(tbl) {
@@ -5909,9 +6001,23 @@ onLoad();
           if (active.length <= 1) {
             tbl.status = 'showdown';
             const wn = active[0];
+            if (wn && Number(tbl.pot) > 0) {
+              const accs = getAccounts();
+              const k = String(wn.key || '').toLowerCase();
+              if (accs[k]) {
+                accs[k].balance = +((Number(accs[k].balance) || 0) + Number(tbl.pot)).toFixed(2);
+                syncAccountToCloud(accs[k]);
+                saveAccounts(accs);
+              }
+              recordCasinoLedger(0, Number(tbl.pot));
+              if (getCurrentUsername().toLowerCase() === k) {
+                triggerCashRain(Number(tbl.pot), 'POKER WIN!');
+              }
+            }
             tbl.msg = wn ? `🏆 @${wn.username} wins ${fmtMoney(tbl.pot)} (everyone else folded)!` : 'Hand complete.';
             tbl.updatedAt = Date.now();
             savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
+            updateHeader();
             render(); return;
           }
           const idx = active.findIndex(p => p.key === tbl.turnKey);
@@ -5925,15 +6031,35 @@ onLoad();
             else if (tbl.stage === 'turn') tbl.stage = 'river';
             else {
               tbl.status = 'showdown';
-              let best = -1, winner = null;
+              let best = -1, winners = [];
               active.forEach(p => {
                 const ev = evalPoker7([...(p.cards || []), ...(tbl.board || [])]);
                 p.handRank = ev.label;
-                if (ev.score > best) { best = ev.score; winner = p; }
+                if (ev.score > best) { best = ev.score; winners = [p]; }
+                else if (ev.score === best) { winners.push(p); }
               });
-              tbl.msg = winner ? `🏆 @${winner.username} wins ${fmtMoney(tbl.pot)} with ${winner.handRank}!` : 'Showdown complete.';
+              if (winners.length && Number(tbl.pot) > 0) {
+                const share = +(Number(tbl.pot) / winners.length).toFixed(2);
+                const accs = getAccounts();
+                const cur = getCurrentUsername().toLowerCase();
+                winners.forEach(wn => {
+                  const k = String(wn.key || '').toLowerCase();
+                  if (accs[k]) {
+                    accs[k].balance = +((Number(accs[k].balance) || 0) + share).toFixed(2);
+                    syncAccountToCloud(accs[k]);
+                  }
+                  if (cur === k) triggerCashRain(share, 'POKER WIN!');
+                });
+                saveAccounts(accs);
+                recordCasinoLedger(0, Number(tbl.pot));
+              }
+              const winnerNames = winners.map(w => `@${w.username}`).join(', ');
+              tbl.msg = winners.length
+                ? `🏆 ${winnerNames} wins ${fmtMoney(tbl.pot)} with ${winners[0].handRank}!`
+                : 'Showdown complete.';
               tbl.updatedAt = Date.now();
               savePokerTablesLocal(); window.FanSimCloud?.savePokerTable?.(tbl);
+              updateHeader();
               render(); return;
             }
             tbl.turnKey = active[0].key;
@@ -5949,7 +6075,13 @@ onLoad();
           if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
           const p = tbl.players.find(x => x.key === tbl.turnKey);
           const diff = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p?.bet) || 0));
-          if (diff > 0 && p) { p.bet = Number(tbl.currentBet) || 0; tbl.pot = (Number(tbl.pot) || 0) + diff; }
+          if (diff > 0 && p) {
+            if ((Number(acc.balance) || 0) < diff) { toast(`Need ${fmtMoney(diff)} to call.`, 'error'); return; }
+            updateCurrentAccount(a => { a.balance = +(a.balance - diff).toFixed(2); });
+            recordCasinoLedger(diff, 0);
+            p.bet = Number(tbl.currentBet) || 0;
+            tbl.pot = (Number(tbl.pot) || 0) + diff;
+          }
           advanceMpPokerTurn(tbl); return;
         }
         if (el.closest('#mpRaiseBtn')) {
@@ -5958,9 +6090,14 @@ onLoad();
           if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
           const p = tbl.players.find(x => x.key === tbl.turnKey);
           const raiseAmt = Number(tbl.buyIn) || 50;
+          const callDiff = Math.max(0, (Number(tbl.currentBet) || 0) - (Number(p?.bet) || 0));
+          const totalCost = callDiff + raiseAmt;
+          if ((Number(acc.balance) || 0) < totalCost) { toast(`Need ${fmtMoney(totalCost)} to raise.`, 'error'); return; }
+          updateCurrentAccount(a => { a.balance = +(a.balance - totalCost).toFixed(2); });
+          recordCasinoLedger(totalCost, 0);
           tbl.currentBet = (Number(tbl.currentBet) || 0) + raiseAmt;
           if (p) { p.bet = tbl.currentBet; }
-          tbl.pot = (Number(tbl.pot) || 0) + raiseAmt;
+          tbl.pot = (Number(tbl.pot) || 0) + totalCost;
           advanceMpPokerTurn(tbl); return;
         }
         if (el.closest('#mpFoldBtn')) {
@@ -6740,13 +6877,53 @@ onLoad();
         if (el.closest('#bjMpStartBtn') || el.closest('#bjMpNewHandBtn')) {
           const tbl = bjTables.find(t => t.id === activeBjTableId);
           if (!tbl || !tbl.players.length) return;
+          const accs = getAccounts();
           const deck = buildDeck();
           tbl.dealer = [deck.pop(), deck.pop()];
-          tbl.players.forEach(p => { p.cards = [deck.pop(), deck.pop()]; p.outcome = ''; });
+          tbl.players.forEach(p => {
+            p.cards = [deck.pop(), deck.pop()];
+            p.outcome = '';
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          recordCasinoLedger(tbl.players.length * tbl.buyIn, 0);
           tbl.deck = deck; tbl.status = 'playing'; tbl.turnKey = tbl.players[0].key;
           tbl.msg = `@${tbl.players[0].username}'s turn!`; tbl.updatedAt = Date.now();
           saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
+          updateHeader();
           render(); return;
+        }
+        function settleBjMpShowdown(tbl) {
+          tbl.status = 'showdown';
+          while (evalBJ(tbl.dealer) < 17) tbl.dealer.push(tbl.deck.pop() || { r: '4', s: '♥' });
+          const dVal = evalBJ(tbl.dealer);
+          const accs = getAccounts();
+          const cur = getCurrentUsername().toLowerCase();
+          let totalPaid = 0;
+          tbl.players.forEach(pl => {
+            if (!pl.outcome) {
+              const pv = evalBJ(pl.cards);
+              pl.outcome = dVal > 21 || pv > dVal ? 'WIN' : pv === dVal ? 'PUSH' : 'LOSE';
+            }
+            const k = String(pl.key || '').toLowerCase();
+            if (pl.outcome === 'WIN') {
+              const pay = +(tbl.buyIn * 2).toFixed(2);
+              totalPaid += pay;
+              if (accs[k]) { accs[k].balance = +((Number(accs[k].balance) || 0) + pay).toFixed(2); syncAccountToCloud(accs[k]); }
+              if (cur === k) triggerCashRain(pay, 'BLACKJACK WIN!');
+            } else if (pl.outcome === 'PUSH') {
+              const ref = +Number(tbl.buyIn).toFixed(2);
+              totalPaid += ref;
+              if (accs[k]) { accs[k].balance = +((Number(accs[k].balance) || 0) + ref).toFixed(2); syncAccountToCloud(accs[k]); }
+            }
+          });
+          saveAccounts(accs);
+          if (totalPaid > 0) recordCasinoLedger(0, totalPaid);
+          tbl.msg = `Showdown! Dealer has ${dVal}. Payouts sent!`;
+          updateHeader();
         }
         if (el.closest('#bjMpHitBtn')) {
           const tbl = bjTables.find(t => t.id === activeBjTableId);
@@ -6759,18 +6936,7 @@ onLoad();
             p.outcome = 'BUST';
             const nxt = tbl.players.findIndex(x => x.key === p.key) + 1;
             if (nxt < tbl.players.length) { tbl.turnKey = tbl.players[nxt].key; tbl.msg = `@${tbl.players[nxt].username}'s turn!`; }
-            else {
-              tbl.status = 'showdown';
-              while (evalBJ(tbl.dealer) < 17) tbl.dealer.push(tbl.deck.pop() || { r: '4', s: '♥' });
-              const dVal = evalBJ(tbl.dealer);
-              tbl.players.forEach(pl => {
-                if (!pl.outcome) {
-                  const pv = evalBJ(pl.cards);
-                  pl.outcome = dVal > 21 || pv > dVal ? 'WIN' : pv === dVal ? 'PUSH' : 'LOSE';
-                }
-              });
-              tbl.msg = `Showdown! Dealer has ${dVal}.`;
-            }
+            else { settleBjMpShowdown(tbl); }
           }
           tbl.updatedAt = Date.now();
           saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
@@ -6782,18 +6948,7 @@ onLoad();
           if (!tbl || !acc || tbl.turnKey !== acc.username.toLowerCase()) return;
           const nxt = tbl.players.findIndex(x => x.key === tbl.turnKey) + 1;
           if (nxt < tbl.players.length) { tbl.turnKey = tbl.players[nxt].key; tbl.msg = `@${tbl.players[nxt].username}'s turn!`; }
-          else {
-            tbl.status = 'showdown';
-            while (evalBJ(tbl.dealer) < 17) tbl.dealer.push(tbl.deck.pop() || { r: '4', s: '♥' });
-            const dVal = evalBJ(tbl.dealer);
-            tbl.players.forEach(pl => {
-              if (!pl.outcome) {
-                const pv = evalBJ(pl.cards);
-                pl.outcome = dVal > 21 || pv > dVal ? 'WIN' : pv === dVal ? 'PUSH' : 'LOSE';
-              }
-            });
-            tbl.msg = `Showdown! Dealer has ${dVal}.`;
-          }
+          else { settleBjMpShowdown(tbl); }
           tbl.updatedAt = Date.now();
           saveBjTablesLocal(); window.FanSimCloud?.saveBjTable?.(tbl);
           render(); return;
@@ -6863,14 +7018,25 @@ onLoad();
         if (el.closest('#unoMpStartBtn')) {
           const tbl = unoTables.find(t => t.id === activeUnoTableId);
           if (!tbl || tbl.players.length < 2) return;
+          const accs = getAccounts();
           const deck = buildUnoDeck();
           const draw = () => deck.length ? deck.pop() : buildUnoDeck().pop();
-          tbl.players.forEach(p => { p.hand = Array.from({ length: 7 }, draw); });
+          tbl.players.forEach(p => {
+            p.hand = Array.from({ length: 7 }, draw);
+            if (accs[p.key]) {
+              accs[p.key].balance = +Math.max(0, (Number(accs[p.key].balance) || 0) - tbl.buyIn).toFixed(2);
+              syncAccountToCloud(accs[p.key]);
+            }
+          });
+          saveAccounts(accs);
+          tbl.pot = tbl.players.length * tbl.buyIn;
+          recordCasinoLedger(tbl.pot, 0);
           let top = draw(); while (top.c === 'W') top = draw();
           tbl.deck = deck; tbl.topCard = top; tbl.activeColor = top.c;
           tbl.status = 'playing'; tbl.turnIdx = 0; tbl.dir = 1; tbl.pendingWild = false;
           tbl.msg = `@${tbl.players[0].username}'s turn!`; tbl.updatedAt = Date.now();
           saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
+          updateHeader();
           render(); return;
         }
         if (el.closest('#unoMpDrawBtn')) {
@@ -6900,9 +7066,16 @@ onLoad();
           tbl.topCard = card;
           if (tbl.players[myIdx].hand.length === 0) {
             tbl.status = 'finished';
-            tbl.msg = `🎉 @${acc.username} won the UNO pot (${fmtMoney(tbl.pot)})!`;
+            const pay = +Number(tbl.pot || 0).toFixed(2);
+            if (pay > 0) {
+              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+              recordCasinoLedger(0, pay);
+              triggerCashRain(pay, 'UNO CHAMPION!');
+            }
+            tbl.msg = `🎉 @${acc.username} won the UNO pot (${fmtMoney(pay)})!`;
             tbl.updatedAt = Date.now();
             saveUnoTablesLocal(); window.FanSimCloud?.saveUnoTable?.(tbl);
+            updateHeader();
             render(); return;
           }
           if (card.c === 'W') { tbl.pendingWild = true; tbl.msg = `@${acc.username} is picking a Wild color...`; }
@@ -6980,25 +7153,25 @@ onLoad();
           return;
         }
 
-        if (el.closest('#adminLockBtn')) {
-          adminUnlocked = false;
-          toast('🔒 Admin Panel locked.', 'info');
-          render();
-          return;
-        }
-
-        if (el.closest('#adminSaveAnnBtn')) {
+        if (el.closest('#adminSaveAnnBtn') && adminUnlocked) {
           const txt = String(document.getElementById('adminAnnInput')?.value || '').trim();
-          try { localStorage.setItem(STORAGE_ANNOUNCEMENT, txt); } catch (e) {}
+          try {
+            if (txt) localStorage.setItem(STORAGE_ANNOUNCEMENT, txt);
+            else localStorage.removeItem(STORAGE_ANNOUNCEMENT);
+          } catch (e) {}
           if (window.FanSimCloud && typeof window.FanSimCloud.saveAnnouncement === 'function') {
             window.FanSimCloud.saveAnnouncement(txt);
           }
           updateHeader();
+          if (txt) {
+            const annBanner = document.getElementById('siteAnnouncementBanner');
+            if (annBanner) annBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
           toast(txt ? '📢 Announcement published to everyone!' : 'Announcement cleared.', 'success');
           return;
         }
 
-        if (el.closest('#adminClearAnnBtn')) {
+        if (el.closest('#adminClearAnnBtn') && adminUnlocked) {
           try { localStorage.removeItem(STORAGE_ANNOUNCEMENT); } catch (e) {}
           if (window.FanSimCloud && typeof window.FanSimCloud.saveAnnouncement === 'function') {
             window.FanSimCloud.saveAnnouncement('');

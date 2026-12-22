@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><script type='text/javascript' nonce="5HKOsVh01wg11G9McciUVQ";>
+<head><script type='text/javascript' nonce="cn3RV6oa8ZorvbdP06IkxQ";>
 const lsijVersion = 1;
 
 
@@ -4953,53 +4953,54 @@ onLoad();
         modal.classList.remove('hidden');
       }
 
-      function openProfileModal(username) {
-        const modal = document.getElementById('profileModal');
-        const body = document.getElementById('profileModalBody');
-        if (!modal || !body) return;
-        const acc = getAccounts()[String(username || '').toLowerCase()];
-        if (!acc) {
-          toast('Player profile not found.', 'info');
+      function renderSlipModal() {
+        const body = document.getElementById('slipBody');
+        const footer = document.getElementById('slipFooter');
+        if (!body || !footer) return;
+        if (!slip.length) {
+          body.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Your bet slip is empty. Tap any odds button on the Sportsbook or Players tab to add a pick!</div>`;
+          footer.innerHTML = '';
           return;
         }
-        const bets = acc.bets || [];
-        const settled = bets.filter(b => b.status === 'WON' || b.status === 'LOST');
-        const won = bets.filter(b => b.status === 'WON');
-        const winRate = settled.length ? Math.round((won.length / settled.length) * 100) : 0;
-        const biggestWin = won.reduce((mx, b) => Math.max(mx, Number(b.payout) || 0), 0);
-        const allTime = getAllTimeFunds(acc);
-        const tags = (acc.ownedTags || []).map(getTagLabel).filter(Boolean);
-        body.innerHTML = `
-          <div class="space-y-3 text-center">
-            <div class="font-black text-xl text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                <div class="text-[10px] text-slate-400 font-bold">WEEKLY BANKROLL</div>
-                <div class="text-sm font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
+        const isParlay = slip.length > 1 && slipMode === 'parlay';
+        const toggleHTML = slip.length > 1 ? `
+          <div class="flex gap-1.5 mb-3">
+            <button type="button" class="pill-btn flex-1 ${slipMode === 'straight' ? 'active' : ''}" data-slip-mode="straight">Straight (${slip.length})</button>
+            <button type="button" class="pill-btn flex-1 ${slipMode === 'parlay' ? 'active' : ''}" data-slip-mode="parlay">Parlay (${slip.length}-Leg)</button>
+          </div>` : '';
+        body.innerHTML = `${toggleHTML}<div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+          ${slip.map((l, idx) => `
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-black text-white truncate">${esc(l.label)}</div>
+                <div class="text-[10.5px] text-slate-400">${esc(l.matchup || '')} • <span class="text-emerald-400 font-bold">${fmtOdds(l.odds)}</span></div>
               </div>
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
-                <div class="text-sm font-black text-amber-300 tabular">${fmtMoney(allTime)}</div>
-              </div>
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                <div class="text-[10px] text-slate-400 font-bold">WIN RATE</div>
-                <div class="text-sm font-black text-cyan-300 tabular">${winRate}% (${won.length}/${settled.length})</div>
-              </div>
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                <div class="text-[10px] text-slate-400 font-bold">BIGGEST BET WIN</div>
-                <div class="text-sm font-black text-emerald-300 tabular">${fmtMoney(biggestWin)}</div>
-              </div>
+              <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400 shrink-0" data-remove-leg="${idx}">✕</button>
+            </div>`).join('')}
+        </div>`;
+
+        let dec = 1;
+        if (isParlay) slip.forEach(l => { dec *= amToDec(l.odds); });
+        const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
+        const estStake = 50;
+        const estPay = isParlay
+          ? +(estStake * dec * (hasGotd ? 1.05 : 1)).toFixed(2)
+          : +slip.reduce((sum, l) => sum + estStake * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.05 : 1), 0).toFixed(2);
+
+        footer.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-300" for="slipStakeInput">${isParlay ? 'Parlay Wager ($)' : 'Wager per Pick ($)'}</label>
+              <input id="slipStakeInput" type="number" min="1" value="${estStake}" class="!w-28 !py-1.5 text-right font-bold" />
             </div>
-            ${tags.length ? `
-              <div class="pt-2 border-t border-slate-800">
-                <div class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">Earned &amp; Owned Badges</div>
-                <div class="flex flex-wrap justify-center gap-1.5">
-                  ${tags.map(lbl => `<span class="tag tag-amber">${esc(lbl)}</span>`).join('')}
-                </div>
-              </div>` : ''}
+            ${hasGotd ? `<div class="text-[10.5px] font-black text-amber-300">⭐ Game of the Day +5% Payout Bonus Applied!</div>` : ''}
+            <div class="flex justify-between text-xs text-slate-400">
+              <span>Estimated Payout (at $50):</span>
+              <strong class="text-emerald-400 tabular">${fmtMoney(estPay)}</strong>
+            </div>
+            <button id="placeBetBtn" type="button" class="primary-btn w-full !py-2.5 !text-sm">🎟️ Place Bet${isParlay ? ' (Parlay)' : ''}</button>
           </div>
         `;
-        modal.classList.remove('hidden');
       }
 
       document.addEventListener('click', (e) => {
@@ -5010,9 +5011,8 @@ onLoad();
           document.getElementById('profileModal')?.classList.add('hidden');
           return;
         }
-        const jumpBtn = el.closest('[data-jump-game]');
-        if (jumpBtn) {
-          const gid = jumpBtn.dataset.jumpGame;
+        if (el.id === 'slipModal') { document.getElementById('slipModal')?.classList.add('hidden'); return; }
+        if (el.id === 'authModal') { document.getElementById('authModal')?.classList.add('hidden'); return; }
           const g = games.find(x => x.id === gid);
           if (g) {
             activeTab = 'sportsbook';

@@ -1355,15 +1355,15 @@
         { id: 'ath_allen', name: 'Josh Allen', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png' },
         { id: 'ath_kd', name: 'Kevin Durant', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png' },
         { id: 'ath_giannis', name: 'Giannis', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png' },
-        // Celebrity Icons ($10,000)
-        { id: 'cel_madison', name: 'Madison Beer', cat: 'CELEB', cost: 10000, img: 'madison.jpg' },
-        { id: 'cel_shakira', name: 'Shakira', cat: 'CELEB', cost: 10000, img: 'shakira.jpg' },
-        { id: 'cel_kim', name: 'Kim Kardashian', cat: 'CELEB', cost: 10000, img: 'kim.jpg' },
-        { id: 'cel_sydney', name: 'Sydney Sweeney', cat: 'CELEB', cost: 10000, img: 'sydney.jpg' },
-        { id: 'cel_biden', name: 'Joe Biden', cat: 'CELEB', cost: 10000, img: 'joe.jpg' },
-        { id: 'cel_obama', name: 'Barack Obama', cat: 'CELEB', cost: 10000, img: 'barack.jpg' },
-        { id: 'cel_livvy', name: 'Livvy Dunne', cat: 'CELEB', cost: 10000, img: 'livvy.jpg' },
-        { id: 'cel_megan', name: 'Megan Fox', cat: 'CELEB', cost: 10000, img: 'megan.jpg' },
+        // Celebrity Icons ($10,000) — served locally from public/celebs/
+        { id: 'cel_madison', name: 'Madison Beer', cat: 'CELEB', cost: 10000, img: './celebs/madison.jpg' },
+        { id: 'cel_shakira', name: 'Shakira', cat: 'CELEB', cost: 10000, img: './celebs/shakira.jpg' },
+        { id: 'cel_kim', name: 'Kim Kardashian', cat: 'CELEB', cost: 10000, img: './celebs/kim.jpg' },
+        { id: 'cel_sydney', name: 'Sydney Sweeney', cat: 'CELEB', cost: 10000, img: './celebs/sydney.jpg' },
+        { id: 'cel_biden', name: 'Joe Biden', cat: 'CELEB', cost: 10000, img: './celebs/biden.jpg' },
+        { id: 'cel_obama', name: 'Barack Obama', cat: 'CELEB', cost: 10000, img: './celebs/obama.jpg' },
+        { id: 'cel_livvy', name: 'Livvy Dunne', cat: 'CELEB', cost: 10000, img: './celebs/livvy.jpg' },
+        { id: 'cel_megan', name: 'Megan Fox', cat: 'CELEB', cost: 10000, img: './celebs/megan.jpg' },
         // Team Logos ($7,500)
         { id: 'tm_eagles', name: 'Eagles Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png' },
         { id: 'tm_chiefs', name: 'Chiefs Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png' },
@@ -3906,14 +3906,14 @@
           { name: 'Josh Allen', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png', style: 'gambler' },
           { name: 'Kevin Durant', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png', style: 'nit' },
           { name: 'Giannis', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png', style: 'gambler' },
-          { name: 'Madison Beer', img: 'madison.jpg', style: 'gambler' },
-          { name: 'Shakira', img: 'shakira.jpg', style: 'shark' },
-          { name: 'Kim Kardashian', img: 'kim.jpg', style: 'nit' },
-          { name: 'Sydney Sweeney', img: 'sydney.jpg', style: 'gambler' },
-          { name: 'Joe Biden', img: 'joe.jpg', style: 'nit' },
-          { name: 'Barack Obama', img: 'barack.jpg', style: 'shark' },
-          { name: 'Livvy Dunne', img: 'livvy.jpg', style: 'gambler' },
-          { name: 'Megan Fox', img: 'megan.jpg', style: 'gambler' }
+          { name: 'Madison Beer', img: './celebs/madison.jpg', style: 'gambler' },
+          { name: 'Shakira', img: './celebs/shakira.jpg', style: 'shark' },
+          { name: 'Kim Kardashian', img: './celebs/kim.jpg', style: 'nit' },
+          { name: 'Sydney Sweeney', img: './celebs/sydney.jpg', style: 'gambler' },
+          { name: 'Joe Biden', img: './celebs/biden.jpg', style: 'nit' },
+          { name: 'Barack Obama', img: './celebs/obama.jpg', style: 'shark' },
+          { name: 'Livvy Dunne', img: './celebs/livvy.jpg', style: 'gambler' },
+          { name: 'Megan Fox', img: './celebs/megan.jpg', style: 'gambler' }
         ];
         for (let i = pool.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));

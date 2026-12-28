@@ -1391,13 +1391,13 @@
         { id: 'tm_rangers', name: 'Rangers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/nyr.png' },
         { id: 'tm_bruins', name: 'Bruins Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/bos.png' }
       ];
-      function getUserIconHTML(username, sizeCls = 'w-5 h-5') {
+      function getUserIconHTML(username, sizeCls = 'w-6 h-6') {
         const acc = getAccounts()[String(username || '').toLowerCase()];
         const iconId = acc?.activeIcon || 'none';
         const icon = SHOP_ICONS.find(x => x.id === iconId);
         if (!icon || !icon.img) return '';
         const isTeam = icon.cat === 'TEAM';
-        return `<img src="${esc(icon.img)}" alt="${esc(icon.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full ${isTeam ? 'object-contain bg-slate-900 p-0.5' : 'object-cover object-top bg-slate-800'} border border-slate-600 inline-block align-middle shrink-0 mr-1" onerror="this.style.display='none'">`;
+        return `<img src="${esc(icon.img)}" alt="${esc(icon.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full ${isTeam ? 'object-contain bg-slate-900 p-0.5' : 'object-cover object-top bg-slate-800'} border border-slate-500/80 shadow-sm inline-block align-middle shrink-0 mr-1.5" onerror="this.style.display='none'">`;
       }
       function hexToRgba(hex, alpha) {
         const clean = String(hex || '#10b981').replace('#', '');
@@ -2202,7 +2202,7 @@
         if (balEl) balEl.textContent = fmtMoney(acc ? acc.balance : STARTING_BANKROLL);
         if (accBtn) {
           if (acc) {
-            const ic = getUserIconHTML(acc.username, 'w-5 h-5');
+            const ic = getUserIconHTML(acc.username, 'w-6 h-6');
             accBtn.innerHTML = ic ? `${ic}<span>@${esc(acc.username)}</span>` : `👤 @${esc(acc.username)}`;
           } else {
             accBtn.textContent = '👤 Sign In';
@@ -3324,9 +3324,9 @@
                 ${cache.props.map((p, idx) => {
                   const ovId = regPick({ id: `${g.id}_p_${idx}_ov`, gameId: g.id, market: 'prop', side: 'over', playerName: p.name, stat: p.stat, line: p.line, odds: -115, label: `${p.name} O${p.line} ${p.stat}`, matchup });
                   const unId = regPick({ id: `${g.id}_p_${idx}_un`, gameId: g.id, market: 'prop', side: 'under', playerName: p.name, stat: p.stat, line: p.line, odds: -115, label: `${p.name} U${p.line} ${p.stat}`, matchup });
-                  return `<div class="flex items-center justify-between gap-2 bg-slate-950/70 rounded-lg p-1.5">
+                  return `<div class="flex items-center justify-between gap-2 bg-slate-950/70 rounded-lg px-2 py-1.5">
                     <div class="flex items-center gap-2 min-w-0">
-                      ${p.headshot ? `<img src="${esc(p.headshot)}" class="w-8 h-8 rounded-full object-cover bg-slate-800 shrink-0" onerror="this.style.display='none'">` : `<div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-xs font-black shrink-0">${esc(p.name.charAt(0))}</div>`}
+                      ${p.headshot ? `<img src="${esc(p.headshot)}" class="w-8 h-8 rounded-full object-cover bg-slate-800 shrink-0" onerror="this.style.display='none'">` : ''}
                       <div class="min-w-0">
                         <div class="text-xs font-bold truncate">${esc(p.name)} <span class="text-[10px] text-slate-400">${esc(p.team)}</span></div>
                         <div class="text-[10px] text-cyan-300">${esc(p.stat)} • Line ${p.line}${p.val > 0 ? ` (Live: ${p.val})` : ''}</div>
@@ -3745,10 +3745,10 @@
                 const active = curIcon === ic.id;
                 const isTeam = ic.cat === 'TEAM';
                 return `<div class="bg-slate-950/80 border ${active ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-2.5 flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="flex items-center gap-3 min-w-0">
                     ${ic.img
-                      ? `<img src="${esc(ic.img)}" alt="${esc(ic.name)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full shrink-0 border border-slate-600 ${isTeam ? 'object-contain bg-slate-900 p-1' : 'object-cover object-top bg-slate-800'}" onerror="this.style.display='none'">`
-                      : `<div class="w-10 h-10 rounded-full shrink-0 border border-slate-700 bg-slate-900 flex items-center justify-center text-lg">👤</div>`}
+                      ? `<img src="${esc(ic.img)}" alt="${esc(ic.name)}" referrerpolicy="no-referrer" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full shrink-0 border-2 border-slate-600 shadow-md ${isTeam ? 'object-contain bg-slate-900 p-1.5' : 'object-cover object-top bg-slate-800'}" onerror="this.style.display='none'">`
+                      : `<div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full shrink-0 border-2 border-slate-700 bg-slate-900 flex items-center justify-center text-2xl">👤</div>`}
                     <div class="min-w-0">
                       <div class="font-black text-xs text-white truncate">${esc(ic.name)}</div>
                       <div class="text-[10px] text-slate-400">${esc(ic.cat)}</div>
@@ -3784,6 +3784,14 @@
             </div>
           </div>`}
         `;
+      }
+
+      function renderBotAvatar(bot, sizeCls = 'w-11 h-11') {
+        const initials = String(bot?.name || 'B').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        if (bot?.img) {
+          return `<img src="${esc(bot.img)}" alt="${esc(bot.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full object-cover object-top border-2 border-slate-500/80 bg-slate-800 shadow-sm shrink-0" onerror="this.outerHTML='<div class=\\'${sizeCls} rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center text-xs font-black text-cyan-300 shrink-0\\'>${esc(initials)}</div>'">`;
+        }
+        return `<div class="${sizeCls} rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center text-xs font-black text-cyan-300 shrink-0">${esc(initials)}</div>`;
       }
 
       function getLiveCashoutOffer(bet) {
@@ -3920,14 +3928,6 @@
           [pool[i], pool[j]] = [pool[j], pool[i]];
         }
         return pool.slice(0, count);
-      }
-
-      function renderBotAvatar(bot, sizeCls = 'w-8 h-8') {
-        const initials = String(bot?.name || 'B').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-        if (bot?.img) {
-          return `<img src="${esc(bot.img)}" alt="${esc(bot.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full object-cover object-top border border-slate-600 bg-slate-800 shrink-0" onerror="this.outerHTML='<div class=\\'${sizeCls} rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-black text-cyan-300 shrink-0\\'>${esc(initials)}</div>'">`;
-        }
-        return `<div class="${sizeCls} rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-black text-cyan-300 shrink-0">${esc(initials)}</div>`;
       }
 
       function renderCasino() {
@@ -4208,8 +4208,8 @@
                   ${pb.bots.map(b => `
                     <div class="bg-slate-950/85 border ${b.winner ? 'border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.4)]' : b.folded ? 'border-slate-800 opacity-55' : 'border-slate-700'} rounded-xl p-2.5">
                       <div class="flex items-center justify-between gap-1.5 mb-1.5">
-                        <div class="flex items-center gap-1.5 min-w-0">
-                          ${renderBotAvatar(b, 'w-7 h-7')}
+                        <div class="flex items-center gap-2 min-w-0">
+                          ${renderBotAvatar(b, 'w-10 h-10')}
                           <span class="text-xs font-black text-white truncate">${esc(b.name)}</span>
                         </div>
                         <span class="tag !py-0 !px-1.5 !text-[9px] shrink-0 ${b.folded ? 'tag-live' : b.action === 'Raise' ? 'tag-amber' : 'tag-cyan'}">${esc(b.action)}</span>
@@ -4596,7 +4596,7 @@
                 <div class="grid grid-cols-3 gap-2">
                   ${u.bots.map((b, i) => `
                     <div class="bg-slate-950/80 border ${u.turn === i + 1 && !u.done ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2 flex flex-col items-center gap-1">
-                      ${renderBotAvatar(b, 'w-10 h-10')}
+                      ${renderBotAvatar(b, 'w-14 h-14')}
                       <div class="text-xs font-black text-white truncate w-full">${esc(b.name)}</div>
                       <div class="text-[11px] font-bold ${b.hand.length === 1 ? 'text-amber-300' : 'text-slate-400'}">${b.hand.length} card${b.hand.length === 1 ? '' : 's'}${b.hand.length === 1 ? ' (UNO!)' : ''}</div>
                       ${b.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate w-full mt-0.5">${esc(b.lastAction)}</div>` : ''}
@@ -4664,7 +4664,7 @@
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   ${players.map((p, i) => `
                     <div class="bg-slate-950/85 border ${curTbl.status === 'playing' && curTbl.turnIdx === i ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2 flex flex-col items-center gap-1">
-                      ${getUserIconHTML(p.username, 'w-8 h-8')}
+                      ${getUserIconHTML(p.username, 'w-12 h-12')}
                       <div class="text-xs font-black ${p.key === me ? 'text-emerald-300' : 'text-white'} truncate w-full">@${esc(p.username)}</div>
                       <div class="text-[10.5px] font-bold text-slate-400">${(p.hand || []).length} cards</div>
                       ${p.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate mt-0.5">${esc(p.lastAction)}</div>` : ''}
@@ -4813,7 +4813,7 @@
                 ${rows.length ? rows.map((r, i) => `
                   <tr>
                     <td class="font-black text-slate-400">${i + 1}</td>
-                    <td class="font-black text-white">${getUserIconHTML(r.username, 'w-5 h-5')}<button type="button" class="hover:text-cyan-300 underline decoration-dotted underline-offset-2 text-left" data-open-profile="${esc(r.username)}">@${esc(r.username)}</button>${getUserTagBadge(r.username)}</td>
+                    <td class="font-black text-white">${getUserIconHTML(r.username, 'w-7 h-7')}<button type="button" class="hover:text-cyan-300 underline decoration-dotted underline-offset-2 text-left" data-open-profile="${esc(r.username)}">@${esc(r.username)}</button>${getUserTagBadge(r.username)}</td>
                     <td class="tabular font-bold">${fmtMoney(r.balance)}</td>
                     <td class="tabular font-black ${r.weekPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.weekPL >= 0 ? '+' : ''}${fmtMoney(r.weekPL)}</td>
                     <td class="tabular font-black text-cyan-300">${fmtMoney(r.allPL)}</td>
@@ -4880,7 +4880,7 @@
                     <div class="bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2 flex items-start justify-between gap-2">
                       <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                          ${getUserIconHTML(m.user, 'w-5 h-5')}<button type="button" class="text-xs font-black text-cyan-300 hover:underline" data-open-profile="${esc(m.user)}">@${esc(m.user)}</button>${getUserTagBadge(m.user)}
+                          ${getUserIconHTML(m.user, 'w-7 h-7')}<button type="button" class="text-xs font-black text-cyan-300 hover:underline" data-open-profile="${esc(m.user)}">@${esc(m.user)}</button>${getUserTagBadge(m.user)}
                           <span class="text-[10px] text-slate-500">${m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
                         </div>
                         <div class="text-xs text-slate-200 break-words mt-0.5">${esc(m.text)}</div>
@@ -5221,7 +5221,7 @@
             <div class="space-y-3">
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="font-black text-base text-white flex items-center">${getUserIconHTML(acc.username, 'w-7 h-7')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+                  <div class="font-black text-base text-white flex items-center">${getUserIconHTML(acc.username, 'w-11 h-11')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
                   <span class="tag tag-cyan">${wins}W - ${settled.length - wins}L</span>
                 </div>
                 <div class="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -5323,7 +5323,7 @@
         body.innerHTML = `
           <div class="space-y-3">
             <div class="flex items-center justify-between gap-2">
-              <div class="font-black text-lg text-white flex items-center">${getUserIconHTML(acc.username, 'w-8 h-8')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+              <div class="font-black text-lg text-white flex items-center">${getUserIconHTML(acc.username, 'w-12 h-12')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
               <span class="tag tag-cyan">${wins}W - ${settled.length - wins}L</span>
             </div>
             <div class="grid grid-cols-2 gap-2">

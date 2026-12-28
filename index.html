@@ -468,7 +468,7 @@
     <nav class="max-w-7xl mx-auto px-3 py-1.5 flex gap-1.5 overflow-x-auto border-t border-slate-800/70">
       <button type="button" class="nav-btn active" data-tab="sportsbook">🏟️ Sportsbook</button>
       <button type="button" class="nav-btn" data-tab="players">⭐ Players</button>
-      <button type="button" class="nav-btn" data-tab="markets">📈 Markets</button>
+      <button type="button" class="nav-btn" data-tab="markets">📈 Markets <span class="tag tag-emerald !py-0 !px-1.5 !text-[9px] ml-1">NEW</span></button>
       <button type="button" class="nav-btn" data-tab="news">📰 News</button>
       <button type="button" class="nav-btn" data-tab="mybets">🎟️ My Bets</button>
       <button type="button" class="nav-btn" data-tab="casino">🎰 Casino</button>
@@ -562,6 +562,17 @@
         <button id="closeProfileBtn" type="button" class="ghost-btn !py-1 !px-2 !text-xs">✕</button>
       </div>
       <div id="profileModalBody"></div>
+    </div>
+  </div>
+
+  <!-- GAME INSIGHTS MODAL -->
+  <div id="gameInsightsModal" class="modal-backdrop hidden">
+    <div class="modal-card !w-[min(560px,100%)]">
+      <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
+        <h3 id="gameInsightsTitle" class="font-black text-base m-0 text-cyan-300">📊 Game Insights</h3>
+        <button id="closeGameInsightsBtn" type="button" class="ghost-btn !py-1 !px-2 !text-xs">✕</button>
+      </div>
+      <div id="gameInsightsBody"></div>
     </div>
   </div>
 
@@ -1053,6 +1064,7 @@
       }
 
       // Cosmetics Catalog (purchased with All-Time Funds)
+      let shopSection = 'themes'; // 'themes' | 'icons' | 'tags'
       let shopThemeCat = 'ALL';
       const EVENT_THEMES = [
         { id: 'ev_christmas', cat: 'EVENT', name: '🎄 Christmas', c1: '#dc2626', c2: '#16a34a', bg: '#0b140d' },
@@ -1329,6 +1341,64 @@
       function getTagLabel(tagId) {
         return SHOP_TAGS.find(t => t.id === tagId)?.label || '';
       }
+      const SHOP_ICONS = [
+        { id: 'none', name: 'Default (👤)', cat: 'DEFAULT', cost: 0, img: '' },
+        // Athletes ($10,000)
+        { id: 'ath_lebron', name: 'LeBron James', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png' },
+        { id: 'ath_curry', name: 'Stephen Curry', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3975.png' },
+        { id: 'ath_mahomes', name: 'Patrick Mahomes', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png' },
+        { id: 'ath_hurts', name: 'Jalen Hurts', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4040715.png' },
+        { id: 'ath_saquon', name: 'Saquon Barkley', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3929645.png' },
+        { id: 'ath_embiid', name: 'Joel Embiid', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3059318.png' },
+        { id: 'ath_harper', name: 'Bryce Harper', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30951.png' },
+        { id: 'ath_ohtani', name: 'Shohei Ohtani', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/39832.png' },
+        { id: 'ath_allen', name: 'Josh Allen', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png' },
+        { id: 'ath_kd', name: 'Kevin Durant', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png' },
+        { id: 'ath_giannis', name: 'Giannis', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png' },
+        // Celebrity Icons ($10,000)
+        { id: 'cel_madison', name: 'Madison Beer', cat: 'CELEB', cost: 10000, img: 'madison.jpg' },
+        { id: 'cel_shakira', name: 'Shakira', cat: 'CELEB', cost: 10000, img: 'shakira.jpg' },
+        { id: 'cel_kim', name: 'Kim Kardashian', cat: 'CELEB', cost: 10000, img: 'kim.jpg' },
+        { id: 'cel_sydney', name: 'Sydney Sweeney', cat: 'CELEB', cost: 10000, img: 'sydney.jpg' },
+        { id: 'cel_biden', name: 'Joe Biden', cat: 'CELEB', cost: 10000, img: 'joe.jpg' },
+        { id: 'cel_obama', name: 'Barack Obama', cat: 'CELEB', cost: 10000, img: 'barack.jpg' },
+        { id: 'cel_livvy', name: 'Livvy Dunne', cat: 'CELEB', cost: 10000, img: 'livvy.jpg' },
+        { id: 'cel_megan', name: 'Megan Fox', cat: 'CELEB', cost: 10000, img: 'megan.jpg' },
+        // Team Logos ($7,500)
+        { id: 'tm_eagles', name: 'Eagles Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png' },
+        { id: 'tm_chiefs', name: 'Chiefs Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png' },
+        { id: 'tm_cowboys', name: 'Cowboys Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/dal.png' },
+        { id: 'tm_bills', name: 'Bills Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/buf.png' },
+        { id: 'tm_ravens', name: 'Ravens Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/bal.png' },
+        { id: 'tm_49ers', name: '49ers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png' },
+        { id: 'tm_packers', name: 'Packers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/gb.png' },
+        { id: 'tm_steelers', name: 'Steelers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/pit.png' },
+        { id: 'tm_lions', name: 'Lions Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png' },
+        { id: 'tm_sixers', name: '76ers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/phi.png' },
+        { id: 'tm_lakers', name: 'Lakers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png' },
+        { id: 'tm_celtics', name: 'Celtics Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/bos.png' },
+        { id: 'tm_warriors', name: 'Warriors Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/gsw.png' },
+        { id: 'tm_knicks', name: 'Knicks Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/ny.png' },
+        { id: 'tm_bulls', name: 'Bulls Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/chi.png' },
+        { id: 'tm_heat', name: 'Heat Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nba/500/mia.png' },
+        { id: 'tm_phillies', name: 'Phillies Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/mlb/500/phi.png' },
+        { id: 'tm_yankees', name: 'Yankees Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/mlb/500/nyy.png' },
+        { id: 'tm_dodgers', name: 'Dodgers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/mlb/500/lad.png' },
+        { id: 'tm_redsox', name: 'Red Sox Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/mlb/500/bos.png' },
+        { id: 'tm_braves', name: 'Braves Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/mlb/500/atl.png' },
+        { id: 'tm_flyers', name: 'Flyers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/phi.png' },
+        { id: 'tm_penguins', name: 'Penguins Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/pit.png' },
+        { id: 'tm_rangers', name: 'Rangers Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/nyr.png' },
+        { id: 'tm_bruins', name: 'Bruins Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nhl/500/bos.png' }
+      ];
+      function getUserIconHTML(username, sizeCls = 'w-5 h-5') {
+        const acc = getAccounts()[String(username || '').toLowerCase()];
+        const iconId = acc?.activeIcon || 'none';
+        const icon = SHOP_ICONS.find(x => x.id === iconId);
+        if (!icon || !icon.img) return '';
+        const isTeam = icon.cat === 'TEAM';
+        return `<img src="${esc(icon.img)}" alt="${esc(icon.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full ${isTeam ? 'object-contain bg-slate-900 p-0.5' : 'object-cover object-top bg-slate-800'} border border-slate-600 inline-block align-middle shrink-0 mr-1" onerror="this.style.display='none'">`;
+      }
       function hexToRgba(hex, alpha) {
         const clean = String(hex || '#10b981').replace('#', '');
         const n = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
@@ -1385,6 +1455,12 @@
       let myBetsTab = 'active'; // 'active' | 'previous'
       let games = [];
       let markets = [];
+      let polymarketMarkets = [];
+      let polymarketLoading = false;
+      let polymarketLastSync = 0;
+      let marketFilter = 'ALL'; // 'ALL' | 'POLYMARKET' | 'ESPN'
+      let marketSearch = '';
+      let marketOrderAmt = 25;
       let slip = [];
       let slipMode = 'straight';
       const propCache = new Map();
@@ -1845,14 +1921,14 @@
       const TOWER_MULTS = [1.0, 2.8, 7.5, 20.0, 50.0, 120.0, 250.0];
       const ROULETTE_REDS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
       const WHEEL_SEGMENTS = [
-        { label: '0x', mult: 0, color: '#334155', weight: 32 },
-        { label: '2x', mult: 2, color: '#059669', weight: 8 },
-        { label: '0.5x', mult: 0.5, color: '#475569', weight: 18 },
-        { label: '5x', mult: 5, color: '#d97706', weight: 2 },
-        { label: '1x', mult: 1, color: '#0284c7', weight: 10 },
-        { label: '1.5x', mult: 1.5, color: '#0d9488', weight: 5 },
-        { label: '0x', mult: 0, color: '#be123c', weight: 24 },
-        { label: '10x', mult: 10, color: '#eab308', weight: 1 }
+        { label: '0x', short: '0x', type: 'cash', mult: 0, color: '#334155', weight: 28 },
+        { label: '3x $100 Slots', short: '3x Slots', type: 'free_slots', color: '#7c3aed', weight: 10 },
+        { label: '$100 Free Bet', short: '$100 Bet', type: 'free_bet', amount: 100, color: '#059669', weight: 10 },
+        { label: 'Free Theme', short: '🎨 Theme', type: 'free_theme', color: '#db2777', weight: 8 },
+        { label: '2x Cash', short: '2x', type: 'cash', mult: 2, color: '#0284c7', weight: 14 },
+        { label: 'Free Tag', short: '🏷️ Tag', type: 'free_tag', color: '#0d9488', weight: 10 },
+        { label: '$250 Cash', short: '$250', type: 'fixed_cash', amount: 250, color: '#d97706', weight: 12 },
+        { label: '5x Jackpot', short: '5x ★', type: 'cash', mult: 5, color: '#eab308', weight: 8 }
       ];
 
       /* =========================================================================
@@ -2124,7 +2200,14 @@
         const annText = document.getElementById('siteAnnouncementText');
 
         if (balEl) balEl.textContent = fmtMoney(acc ? acc.balance : STARTING_BANKROLL);
-        if (accBtn) accBtn.textContent = acc ? `👤 @${acc.username}` : '👤 Sign In';
+        if (accBtn) {
+          if (acc) {
+            const ic = getUserIconHTML(acc.username, 'w-5 h-5');
+            accBtn.innerHTML = ic ? `${ic}<span>@${esc(acc.username)}</span>` : `👤 @${esc(acc.username)}`;
+          } else {
+            accBtn.textContent = '👤 Sign In';
+          }
+        }
         if (slipBadge) slipBadge.textContent = String(slip.length);
         if (dailyBtn) {
           const canClaim = !!acc && acc.lastDailyClaim !== yyyymmdd(0);
@@ -2209,7 +2292,7 @@
           homeML: probToAm(homeProb),
           awayML: probToAm(awayProb),
           homeSpread: baseSpread,
-          awaySpread: -baseSpread,
+          awaySpread: +(baseSpread * -1).toFixed(1),
           total,
           isLocked: isPost || isBlowout
         };
@@ -2234,6 +2317,82 @@
           }
         }
         throw lastErr || new Error('All ESPN endpoints failed');
+      }
+
+      async function fetchPolymarketJson(url) {
+        const urls = [
+          url,
+          `https://corsproxy.io/?${encodeURIComponent(url)}`,
+          `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+          `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
+        ];
+        let lastErr = null;
+        for (const u of urls) {
+          try {
+            const res = await fetch(u, { cache: 'no-store' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return await res.json();
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        throw lastErr || new Error('All Polymarket endpoints failed');
+      }
+
+      async function syncPolymarket(manual = false) {
+        if (polymarketLoading) return;
+        polymarketLoading = true;
+        if (manual) render();
+        try {
+          const url = 'https://gamma-api.polymarket.com/markets?active=true&closed=false&order=volume24hr&ascending=false&limit=40';
+          const data = await fetchPolymarketJson(url);
+          const list = Array.isArray(data) ? data : (Array.isArray(data?.markets) ? data.markets : []);
+
+          const parsed = list
+            .filter(m => m && m.question && m.outcomePrices)
+            .map(m => {
+              let prices = m.outcomePrices;
+              if (typeof prices === 'string') {
+                try { prices = JSON.parse(prices); } catch (e) { prices = [0.5, 0.5]; }
+              }
+              const yesRaw = Number(prices?.[0]);
+              const noRaw = Number(prices?.[1]);
+              const yesPrice = +Math.max(0.01, Math.min(0.99, Number.isFinite(yesRaw) ? yesRaw : 0.5)).toFixed(2);
+              const noPrice = +Math.max(0.01, Math.min(0.99, Number.isFinite(noRaw) ? noRaw : (1 - yesPrice))).toFixed(2);
+              const vol = Number(m.volume24hr || m.volumeNum || m.volume || 0);
+              const endMs = m.endDate ? new Date(m.endDate).getTime() : 0;
+              const statusText = endMs ? `Closes ${new Date(endMs).toLocaleDateString([], { month: 'short', day: 'numeric' })}` : 'Open';
+              return {
+                id: `pm_${m.id || m.slug || m.conditionId}`,
+                source: 'POLYMARKET',
+                ticker: String(m.slug || '').slice(0, 14).toUpperCase(),
+                league: String(m.category || 'POLYMARKET').toUpperCase(),
+                state: 'in',
+                statusText,
+                question: String(m.question).trim(),
+                yesPrice,
+                noPrice,
+                volume: vol,
+                isLocked: !!m.closed || m.active === false
+              };
+            })
+            .sort((a, b) => (b.volume || 0) - (a.volume || 0))
+            .slice(0, 36);
+
+          if (parsed.length) {
+            polymarketMarkets = parsed;
+            polymarketLastSync = Date.now();
+            if (manual) toast(`🔵 Synced ${parsed.length} live Polymarket markets!`, 'success');
+          } else if (manual) {
+            toast('⚠️ Polymarket returned 0 open markets right now.', 'info');
+          }
+        } catch (err) {
+          console.warn('Polymarket sync error:', err);
+          if (manual) toast('⚠️ Could not reach live Polymarket API (CORS blocked).', 'error');
+        } finally {
+          polymarketLoading = false;
+          if (activeTab === 'markets') render(true);
+        }
       }
 
       function buildDeck() {
@@ -2615,6 +2774,7 @@
           const noPrice = +Math.max(0.01, Math.min(0.99, +(1 - yesPrice).toFixed(2))).toFixed(2);
           return {
             id: `mkt_${g.id}`,
+            source: 'ESPN',
             gameId: g.id,
             league: g.league,
             state: g.state,
@@ -2622,6 +2782,7 @@
             question: `Will ${g.home.shortName} defeat ${g.away.shortName}?`,
             yesPrice,
             noPrice,
+            volume: 0,
             isLocked: !!g.odds?.isLocked
           };
         });
@@ -3252,10 +3413,14 @@
                 <div style="width:${homePct}%;background:var(--emerald);"></div>
               </div>
             </div>
-
-            <button type="button" class="ghost-btn w-full !py-1.5 !text-[11px]" data-toggle-props="${g.id}">
-              ${cache?.open ? '▲ Hide Player Props' : '🎯 Player Props'}
-            </button>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <button type="button" class="ghost-btn flex-1 !py-1.5 !text-[11px]" data-game-insights="${esc(g.id)}">
+                📊 Insights
+              </button>
+              <button type="button" class="ghost-btn flex-1 !py-1.5 !text-[11px]" data-toggle-props="${g.id}">
+                ${cache?.open ? '▲ Hide Props' : '🎯 Player Props'}
+              </button>
+            </div>
             ${propsHTML}
           </div>`;
         }).join('');
@@ -3337,49 +3502,165 @@
       function renderMarkets() {
         const acc = getCurrentAccount();
         const positions = acc?.positions || [];
+        const allMkts = [...polymarketMarkets, ...markets];
+        const q = String(marketSearch || '').trim().toLowerCase();
+        const isCommTab = marketFilter === 'COMMUNITY';
+        const filtered = isCommTab ? [] : allMkts.filter(m => {
+          if (marketFilter === 'POLYMARKET' && m.source !== 'POLYMARKET') return false;
+          if (marketFilter === 'ESPN' && m.source !== 'ESPN') return false;
+          if (q && !(`${m.question} ${m.league} ${m.ticker || ''}`).toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const filteredComm = (marketFilter === 'ALL' || marketFilter === 'COMMUNITY')
+          ? (communityMarkets || []).filter(m => !q || String(m.question || '').toLowerCase().includes(q))
+          : [];
+
+        const fmtVol = (v) => {
+          const n = Number(v) || 0;
+          if (n >= 1000000) return `$${(n / 1000000).toFixed(1)}M vol`;
+          if (n >= 1000) return `$${(n / 1000).toFixed(1)}k vol`;
+          if (n > 0) return `$${Math.round(n)} vol`;
+          return '';
+        };
+
         return `
-          <div class="panel mb-3">
-            <div class="font-black text-base">📈 Prediction Markets</div>
-            <div class="text-xs text-slate-400">Buy YES or NO shares ($25 per order). Winning shares pay $1.00 each automatically when games go FINAL.</div>
+          <div class="panel mb-3 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <div class="font-black text-base flex items-center gap-2">
+                  📈 Prediction Markets
+                  <span class="tag tag-cyan">${polymarketMarkets.length ? `🔵 ${polymarketMarkets.length} Polymarket Live` : 'ESPN Live'}</span>
+                </div>
+                <div class="text-xs text-slate-400">Trade real live <strong>Polymarket</strong> event odds, ESPN matchups &amp; <strong>Community</strong> predictions. Winning shares pay $1.00 each.</div>
+              </div>
+              <button id="syncPolymarketBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">${polymarketLoading ? '⏳ Syncing...' : '🔄 Sync Polymarket'}</button>
+            </div>
+
+            <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-800">
+              <div class="flex gap-1.5 overflow-x-auto">
+                <button type="button" class="pill-btn ${marketFilter === 'ALL' ? 'active' : ''}" data-mkt-filter="ALL">All (${allMkts.length + (communityMarkets || []).length})</button>
+                <button type="button" class="pill-btn ${marketFilter === 'POLYMARKET' ? 'active' : ''}" data-mkt-filter="POLYMARKET">🔵 Polymarket (${polymarketMarkets.length})</button>
+                <button type="button" class="pill-btn ${marketFilter === 'ESPN' ? 'active' : ''}" data-mkt-filter="ESPN">🏟️ ESPN Sports (${markets.length})</button>
+                <button type="button" class="pill-btn ${marketFilter === 'COMMUNITY' ? 'active' : ''}" data-mkt-filter="COMMUNITY">🔮 Community (${(communityMarkets || []).length})</button>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] font-bold text-slate-400">Order:</span>
+                ${[10, 25, 50, 100, 250].map(amt => `<button type="button" class="pill-btn !py-1 !px-2 !text-[10.5px] ${marketOrderAmt === amt ? 'active' : ''}" data-mkt-amt="${amt}">$${amt}</button>`).join('')}
+                <input id="marketOrderAmtInput" type="number" min="1" value="${marketOrderAmt}" class="!w-20 !py-1 !text-xs font-bold text-right" />
+              </div>
+            </div>
+
+            <div>
+              <input id="marketSearchInput" type="text" value="${esc(marketSearch)}" placeholder="Search markets (e.g. Fed, BTC, Trump, Lakers, Chiefs)..." class="!py-1.5 !text-xs" />
+            </div>
           </div>
-          ${positions.length ? `
+
+          ${positions.length && !isCommTab ? `
             <div class="panel mb-3">
               <div class="font-black text-sm mb-2">Your Open Positions (${positions.length})</div>
               <div class="space-y-2">
                 ${positions.map((pos, idx) => {
-                  const m = markets.find(x => x.id === pos.marketId);
+                  const m = allMkts.find(x => x.id === pos.marketId);
                   const cur = m ? (pos.side === 'YES' ? m.yesPrice : m.noPrice) : pos.avgPrice;
                   const val = +(pos.shares * cur).toFixed(2);
+                  const costBasis = +(pos.shares * pos.avgPrice).toFixed(2);
+                  const pnl = +(val - costBasis).toFixed(2);
                   return `<div class="flex items-center justify-between gap-2 bg-slate-950/75 border border-slate-800 rounded-xl p-2.5">
                     <div class="min-w-0">
-                      <div class="text-xs font-black truncate">${esc(pos.question)}</div>
-                      <div class="text-[11px] text-slate-400">${pos.shares} <strong class="${pos.side === 'YES' ? 'text-emerald-400' : 'text-rose-400'}">${esc(pos.side)}</strong> shares • Avg ${Math.round(pos.avgPrice * 100)}¢ • Value <strong class="text-white">${fmtMoney(val)}</strong></div>
+                      <div class="text-xs font-black truncate flex items-center gap-1.5">
+                        ${pos.source === 'POLYMARKET' ? `<span class="tag tag-cyan !py-0 !px-1 !text-[9px]">POLY</span>` : ''}
+                        <span>${esc(pos.question)}</span>
+                      </div>
+                      <div class="text-[11px] text-slate-400">${pos.shares} <strong class="${pos.side === 'YES' ? 'text-emerald-400' : 'text-rose-400'}">${esc(pos.side)}</strong> • Avg ${Math.round(pos.avgPrice * 100)}¢ → Now ${Math.round(cur * 100)}¢ • Value <strong class="text-white">${fmtMoney(val)}</strong> <span class="font-black ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">(${pnl >= 0 ? '+' : ''}${fmtMoney(pnl)})</span></div>
                     </div>
                     <button type="button" class="ghost-btn !py-1 !px-2.5 !text-[11px] shrink-0" data-cashout-pos="${idx}">Cash Out</button>
                   </div>`;
                 }).join('')}
               </div>
             </div>` : ''}
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            ${markets.map(m => `
-              <div class="game-card flex flex-col gap-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="tag tag-cyan">${esc(m.league)}</span>
-                  <span class="tag ${m.state === 'in' ? 'tag-live' : m.state === 'post' ? 'tag-amber' : ''}">${esc(m.statusText)}</span>
+
+          ${isCommTab ? `
+            <div class="panel mb-3">
+              <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+                <div>
+                  <div class="font-black text-base">🔮 Community Prediction Markets</div>
+                  <div class="text-xs text-slate-400">Create custom YES/NO predictions ($25 per bet). Pool splits evenly among winners when resolved by Admin.</div>
                 </div>
-                <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
-                <div class="grid grid-cols-2 gap-2 mt-auto">
-                  <button type="button" class="odds-btn !min-h-[42px]" data-buy-mkt="${esc(m.id)}" data-side="YES" ${m.isLocked ? 'disabled' : ''}>
-                    <span class="text-[10px] text-emerald-300 font-black">YES • ${Math.round(m.yesPrice * 100)}¢</span>
-                    <span class="text-[10px] text-slate-400">$25 Order</span>
-                  </button>
-                  <button type="button" class="odds-btn !min-h-[42px]" data-buy-mkt="${esc(m.id)}" data-side="NO" ${m.isLocked ? 'disabled' : ''}>
-                    <span class="text-[10px] text-rose-300 font-black">NO • ${Math.round(m.noPrice * 100)}¢</span>
-                    <span class="text-[10px] text-slate-400">$25 Order</span>
-                  </button>
-                </div>
-              </div>`).join('')}
-          </div>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2 mb-3">
+                <input id="commMktInput" type="text" maxlength="120" placeholder="Ask a YES/NO question (e.g. Will Eagles cover this Sunday?)" class="flex-1" />
+                <button id="commMktCreateBtn" type="button" class="primary-btn shrink-0">+ Create Market</button>
+              </div>
+              ${filteredComm.length ? `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  ${filteredComm.map(m => {
+                    const bets = m.bets || [];
+                    const yesPool = bets.filter(b => b.side === 'YES').reduce((s, b) => s + Number(b.amount || 0), 0);
+                    const noPool = bets.filter(b => b.side === 'NO').reduce((s, b) => s + Number(b.amount || 0), 0);
+                    const total = yesPool + noPool;
+                    const resolved = m.status === 'RESOLVED';
+                    return `<div class="game-card flex flex-col gap-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="tag ${resolved ? 'tag-emerald' : 'tag-cyan'}">${resolved ? `RESOLVED: ${esc(m.winner)}` : 'OPEN'}</span>
+                        <span class="text-[10px] text-slate-400">by @${esc(m.creator)}</span>
+                      </div>
+                      <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
+                      <div class="flex justify-between text-[11px] font-bold">
+                        <span class="text-emerald-400">YES: ${fmtMoney(yesPool)}</span>
+                        <span class="text-slate-400">Pool: ${fmtMoney(total)}</span>
+                        <span class="text-rose-400">NO: ${fmtMoney(noPool)}</span>
+                      </div>
+                      ${!resolved ? `
+                        <div class="grid grid-cols-2 gap-1.5 mt-auto">
+                          <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="YES">
+                            <span class="text-[11px] font-black text-emerald-300">Bet YES ($25)</span>
+                          </button>
+                          <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="NO">
+                            <span class="text-[11px] font-black text-rose-300">Bet NO ($25)</span>
+                          </button>
+                        </div>` : ''}
+                      ${adminUnlocked ? `
+                        <div class="flex gap-1.5 pt-2 border-t border-slate-800 flex-wrap">
+                          ${!resolved ? `
+                            <button type="button" class="primary-btn !py-1 !px-2 !text-[10px]" data-cm-resolve="${esc(m.id)}" data-win="YES">Resolve YES</button>
+                            <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-300" data-cm-resolve="${esc(m.id)}" data-win="NO">Resolve NO</button>` : ''}
+                          <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400 ml-auto" data-cm-del="${esc(m.id)}">🗑️ Delete</button>
+                        </div>` : ''}
+                    </div>`;
+                  }).join('')}
+                </div>` : `<div class="text-center py-6 text-slate-400 text-xs">No community markets yet. Create one above!</div>`}
+            </div>` : `
+            ${filtered.length ? `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${filtered.map(m => {
+                  const isPoly = m.source === 'POLYMARKET';
+                  const yesPct = Math.round((m.yesPrice ?? 0.5) * 100);
+                  const noPct = 100 - yesPct;
+                  const volTxt = fmtVol(m.volume);
+                  return `<div class="game-card flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="tag ${isPoly ? 'tag-cyan' : 'tag-emerald'}">${isPoly ? 'POLY' : esc(m.league)}</span>
+                      <span class="text-[10px] text-slate-400 font-bold">${esc(m.statusText || 'Open')}${volTxt ? ` • ${esc(volTxt)}` : ''}</span>
+                    </div>
+                    <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
+                    <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                      <div style="width:${yesPct}%;background:var(--emerald);"></div>
+                      <div style="width:${noPct}%;background:var(--rose);"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 mt-auto">
+                      <button type="button" class="odds-btn !min-h-[40px]" data-buy-mkt="${esc(m.id)}" data-side="YES" ${m.isLocked ? 'disabled' : ''}>
+                        <span class="text-[10px] text-emerald-300 font-black">YES ${yesPct}¢</span>
+                        <span class="text-[9.5px] text-slate-400">Buy $${marketOrderAmt}</span>
+                      </button>
+                      <button type="button" class="odds-btn !min-h-[40px]" data-buy-mkt="${esc(m.id)}" data-side="NO" ${m.isLocked ? 'disabled' : ''}>
+                        <span class="text-[10px] text-rose-300 font-black">NO ${noPct}¢</span>
+                        <span class="text-[9.5px] text-slate-400">Buy $${marketOrderAmt}</span>
+                      </button>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>` : `<div class="panel text-center py-8 text-slate-400 text-xs">No markets match your filter.</div>`}
+          `}
         `;
       }
 
@@ -3389,82 +3670,119 @@
           return `<div class="panel text-center py-10">
             <div class="text-4xl mb-2">🛍️</div>
             <div class="font-black text-base mb-1">Cosmetics Shop</div>
-            <div class="text-xs text-slate-400 mb-4">Sign in to spend your All-Time Profit on site themes &amp; username tags!</div>
+            <div class="text-xs text-slate-400 mb-4">Sign in to spend your All-Time Funds on site themes, account icons &amp; username tags!</div>
             <button id="goAuthBtn" type="button" class="primary-btn">Sign In / Create Account</button>
           </div>`;
         }
         const avail = getAllTimeFunds(acc);
         const ownedThemes = new Set(['default', ...(acc.ownedThemes || [])]);
         const ownedTags = new Set(acc.ownedTags || []);
+        const ownedIcons = new Set(['none', ...(acc.ownedIcons || [])]);
         const curTheme = acc.activeTheme || 'default';
         const curTag = acc.activeTag || '';
+        const curIcon = acc.activeIcon || 'none';
 
-        const cats = ['ALL', 'CLASSIC', 'NFL', 'NBA', 'MLB', 'NHL', 'COLLEGE'];
+        const themeCats = ['ALL', 'CLASSIC', 'NFL', 'NBA', 'MLB', 'NHL', 'COLLEGE'];
         const filteredThemes = SHOP_THEMES.filter(t => shopThemeCat === 'ALL' || t.cat === shopThemeCat);
+        const paidTags = SHOP_TAGS.filter(t => !t.earned);
 
         return `
-          <div class="panel mb-3 flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <div class="font-black text-base">🛍️ Cosmetics Shop</div>
-              <div class="text-xs text-slate-400">Spend your All-Time Funds on custom themes &amp; username tags.</div>
+          <div class="panel mb-3 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <div class="font-black text-base flex items-center gap-2">🛍️ Cosmetics Shop <span class="tag tag-emerald">ALL ITEMS</span></div>
+                <div class="text-xs text-slate-400">Switch between Themes, Icons, and Tags below. Equip owned items anytime in <strong>Account → My Locker</strong>.</div>
+              </div>
+              <div class="text-right">
+                <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
+                <div class="font-black text-amber-300 tabular">${fmtMoney(avail)}</div>
+              </div>
             </div>
-            <div class="text-right">
-              <div class="text-[10px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
-              <div class="font-black text-amber-300 tabular">${fmtMoney(avail)}</div>
+            <div class="flex gap-1.5 overflow-x-auto pt-2 border-t border-slate-800">
+              <button type="button" class="pill-btn ${shopSection === 'themes' ? 'active' : ''}" data-shop-section="themes">🎨 Themes (${SHOP_THEMES.length})</button>
+              <button type="button" class="pill-btn ${shopSection === 'icons' ? 'active' : ''}" data-shop-section="icons">👤 Account Icons (${SHOP_ICONS.length})</button>
+              <button type="button" class="pill-btn ${shopSection === 'tags' ? 'active' : ''}" data-shop-section="tags">🏷️ Username Tags (${paidTags.length})</button>
             </div>
           </div>
 
-          <div class="panel mb-3 space-y-3">
+          ${shopSection === 'themes' ? `
+          <div class="panel space-y-3">
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div class="font-black text-sm">🎨 Site Themes (${filteredThemes.length})</div>
               <div class="flex gap-1.5 overflow-x-auto">
-                ${cats.map(c => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[10.5px] ${shopThemeCat === c ? 'active' : ''}" data-shop-cat="${c}">${c}</button>`).join('')}
+                ${themeCats.map(c => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[10.5px] ${shopThemeCat === c ? 'active' : ''}" data-shop-cat="${c}">${c}</button>`).join('')}
               </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               ${filteredThemes.map(t => {
                 const owned = ownedThemes.has(t.id);
                 const active = curTheme === t.id;
-                return `<div class="bg-slate-950/80 border ${active ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-3 flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-8 h-8 rounded-lg shrink-0 border border-white/20" style="background:linear-gradient(135deg,${t.c1},${t.c2});"></div>
-                    <div class="min-w-0">
+                return `<div class="bg-slate-950/80 border ${active ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-3 flex flex-col justify-between gap-2">
+                  <div>
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <span class="tag tag-cyan !py-0 !px-1.5 !text-[9px]">${esc(t.cat)}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mb-1">
+                      <span class="w-4 h-4 rounded-full border border-white/30 shrink-0" style="background:linear-gradient(135deg,${t.c1},${t.c2});"></span>
                       <div class="font-black text-xs text-white truncate">${esc(t.name)}</div>
-                      <div class="text-[10px] text-slate-400 truncate">${esc(t.desc)}</div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 line-clamp-2">${esc(t.desc)}</div>
+                  </div>
+                  ${active
+                    ? `<span class="tag tag-emerald self-start">EQUIPPED</span>`
+                    : owned
+                      ? `<button type="button" class="ghost-btn !py-1 !px-2.5 !text-[10.5px] w-full" data-equip-theme="${esc(t.id)}">Equip</button>`
+                      : `<button type="button" class="primary-btn !py-1 !px-2.5 !text-[10.5px] w-full" data-buy-theme="${esc(t.id)}" data-cost="${t.cost}">${fmtMoney(t.cost)}</button>`}
+                </div>`;
+              }).join('')}
+            </div>
+          </div>` : shopSection === 'icons' ? `
+          <div class="panel space-y-3">
+            <div class="font-black text-sm">👤 Account Icons (${SHOP_ICONS.length})</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              ${SHOP_ICONS.map(ic => {
+                const owned = ownedIcons.has(ic.id);
+                const active = curIcon === ic.id;
+                const isTeam = ic.cat === 'TEAM';
+                return `<div class="bg-slate-950/80 border ${active ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    ${ic.img
+                      ? `<img src="${esc(ic.img)}" alt="${esc(ic.name)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full shrink-0 border border-slate-600 ${isTeam ? 'object-contain bg-slate-900 p-1' : 'object-cover object-top bg-slate-800'}" onerror="this.style.display='none'">`
+                      : `<div class="w-10 h-10 rounded-full shrink-0 border border-slate-700 bg-slate-900 flex items-center justify-center text-lg">👤</div>`}
+                    <div class="min-w-0">
+                      <div class="font-black text-xs text-white truncate">${esc(ic.name)}</div>
+                      <div class="text-[10px] text-slate-400">${esc(ic.cat)}</div>
                     </div>
                   </div>
                   ${active
                     ? `<span class="tag tag-emerald shrink-0">EQUIPPED</span>`
                     : owned
-                      ? `<button type="button" class="ghost-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-equip-theme="${esc(t.id)}">Equip</button>`
-                      : `<button type="button" class="primary-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-buy-theme="${esc(t.id)}">${fmtMoney(t.cost)}</button>`}
+                      ? `<button type="button" class="ghost-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-equip-icon="${esc(ic.id)}">Equip</button>`
+                      : `<button type="button" class="primary-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-buy-icon="${esc(ic.id)}" data-cost="${ic.cost}">${fmtMoney(ic.cost)}</button>`}
                 </div>`;
               }).join('')}
             </div>
-          </div>
-
+          </div>` : `
           <div class="panel space-y-3">
-            <div class="font-black text-sm">🏷️ Username Tags (${SHOP_TAGS.length})</div>
+            <div class="font-black text-sm">🏷️ Username Tags (${paidTags.length})</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              ${SHOP_TAGS.map(t => {
+              ${paidTags.map(t => {
                 const owned = ownedTags.has(t.id);
                 const active = curTag === t.id;
                 return `<div class="bg-slate-950/80 border ${active ? 'border-emerald-400' : 'border-slate-800'} rounded-xl p-3 flex items-center justify-between gap-2">
                   <div>
                     <div class="font-black text-xs text-white">${esc(t.label)}</div>
-                    <div class="text-[10px] text-slate-400">${t.earned ? 'Earned via achievement' : 'Cosmetic Tag'}</div>
+                    <div class="text-[10px] text-slate-400">Cosmetic Tag</div>
                   </div>
                   ${active
                     ? `<span class="tag tag-emerald shrink-0">EQUIPPED</span>`
                     : owned
                       ? `<button type="button" class="ghost-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-equip-tag="${esc(t.id)}">Equip</button>`
-                      : t.earned
-                        ? `<span class="tag tag-amber shrink-0">LOCKED</span>`
-                        : `<button type="button" class="primary-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-buy-tag="${esc(t.id)}">${fmtMoney(t.cost)}</button>`}
+                      : `<button type="button" class="primary-btn !py-1 !px-2.5 !text-[10.5px] shrink-0" data-buy-tag="${esc(t.id)}" data-cost="${t.cost}">${fmtMoney(t.cost)}</button>`}
                 </div>`;
               }).join('')}
             </div>
-          </div>
+          </div>`}
         `;
       }
 
@@ -3556,32 +3874,60 @@
                       if (l.market === 'prop' && typeof propCache !== 'undefined') {
                         const cache = propCache.get(g.id);
                         const match = (cache?.props || []).find(p => String(p.name || '').toLowerCase() === String(l.playerName || '').toLowerCase() && p.stat === l.stat);
-                        const curVal = Number(match?.val) || 0;
-                        const lineVal = Number(l.line) || 1;
-                        const pct = Math.min(100, Math.round((curVal / lineVal) * 100));
-                        sweatHTML = `<div class="mt-1">
-                          <div class="flex justify-between text-[10px] text-cyan-300 font-bold">
-                            <span>${esc(l.stat)}: ${curVal} / ${lineVal}</span>
-                            <span>${pct}%</span>
-                          </div>
-                          <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden mt-0.5">
-                            <div class="h-full rounded-full" style="width:${pct}%;background:${pct >= 100 ? 'var(--emerald)' : 'var(--cyan)'};"></div>
-                          </div>
-                        </div>`;
+                        if (match) {
+                          sweatHTML = `<span class="text-[10px] text-amber-300 font-bold ml-1">(Live: ${match.val})</span>`;
+                        }
                       } else {
-                        sweatHTML = `<div class="text-[10px] text-cyan-300 font-bold mt-0.5">${esc(g.away.abbr)} ${g.away.score} – ${g.home.abbr} ${g.home.score} (${esc(g.statusText)})</div>`;
+                        sweatHTML = `<span class="text-[10px] text-slate-400 font-bold ml-1">(${g.away.abbr} ${g.away.score} - ${g.home.abbr} ${g.home.score})</span>`;
                       }
                     }
-                    return `<div class="text-[11px] text-slate-300">
-                      <div class="flex justify-between gap-2"><span>${esc(l.label)} (${fmtOdds(l.odds)})</span><span class="font-bold">${esc(l.status || 'PENDING')}</span></div>
-                      ${sweatHTML}
+                    return `<div class="flex items-center justify-between text-[11px] gap-2">
+                      <span class="text-slate-200 font-semibold truncate">${esc(l.label)}${sweatHTML}</span>
+                      <span class="tag ${l.status === 'WON' ? 'tag-emerald' : l.status === 'LOST' ? 'tag-live' : l.status === 'PUSH' ? 'tag-cyan' : 'tag-amber'} !py-0 !px-1.5 !text-[9px] shrink-0">${esc(l.status || 'PENDING')}</span>
                     </div>`;
                   }).join('')}
                 </div>
               </div>`;
             }).join('')}
-          </div>` : `<div class="panel text-center py-8 text-slate-400 text-sm">${myBetsTab === 'active' ? 'No active bets right now. Head to Sportsbook or Players to make a pick!' : 'No previous settled bets yet.'}</div>`}
+          </div>` : `<div class="panel text-center py-8 text-slate-400 text-xs">${myBetsTab === 'active' ? 'No active bets right now.' : 'No previous bets yet.'}</div>`}
         `;
+      }
+
+      function getRandomBots(count = 3) {
+        const pool = [
+          { name: 'LeBron James', img: 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png', style: 'shark' },
+          { name: 'Stephen Curry', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3975.png', style: 'gambler' },
+          { name: 'Patrick Mahomes', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png', style: 'shark' },
+          { name: 'Jalen Hurts', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4040715.png', style: 'nit' },
+          { name: 'Saquon Barkley', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3929645.png', style: 'gambler' },
+          { name: 'Joel Embiid', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3059318.png', style: 'shark' },
+          { name: 'Bryce Harper', img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30951.png', style: 'gambler' },
+          { name: 'Shohei Ohtani', img: 'https://a.espncdn.com/i/headshots/mlb/players/full/39832.png', style: 'shark' },
+          { name: 'Josh Allen', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png', style: 'gambler' },
+          { name: 'Kevin Durant', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png', style: 'nit' },
+          { name: 'Giannis', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png', style: 'gambler' },
+          { name: 'Madison Beer', img: 'madison.jpg', style: 'gambler' },
+          { name: 'Shakira', img: 'shakira.jpg', style: 'shark' },
+          { name: 'Kim Kardashian', img: 'kim.jpg', style: 'nit' },
+          { name: 'Sydney Sweeney', img: 'sydney.jpg', style: 'gambler' },
+          { name: 'Joe Biden', img: 'joe.jpg', style: 'nit' },
+          { name: 'Barack Obama', img: 'barack.jpg', style: 'shark' },
+          { name: 'Livvy Dunne', img: 'livvy.jpg', style: 'gambler' },
+          { name: 'Megan Fox', img: 'megan.jpg', style: 'gambler' }
+        ];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool.slice(0, count);
+      }
+
+      function renderBotAvatar(bot, sizeCls = 'w-8 h-8') {
+        const initials = String(bot?.name || 'B').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        if (bot?.img) {
+          return `<img src="${esc(bot.img)}" alt="${esc(bot.name)}" referrerpolicy="no-referrer" class="${sizeCls} rounded-full object-cover object-top border border-slate-600 bg-slate-800 shrink-0" onerror="this.outerHTML='<div class=\\'${sizeCls} rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-black text-cyan-300 shrink-0\\'>${esc(initials)}</div>'">`;
+        }
+        return `<div class="${sizeCls} rounded-full bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-black text-cyan-300 shrink-0">${esc(initials)}</div>`;
       }
 
       function renderCasino() {
@@ -3772,7 +4118,7 @@
                     const score = (p.cards || []).length ? evalBJ(p.cards) : 0;
                     return `<div class="bg-slate-950/85 border ${isTurn ? 'border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2.5 flex items-center justify-between gap-2">
                       <div>
-                        <div class="text-xs font-black ${isMe ? 'text-emerald-300' : 'text-white'}">@${esc(p.username)} ${isTurn ? '<span class="tag tag-amber !py-0 !px-1 !text-[9px]">TURN</span>' : ''}</div>
+                        <div class="text-xs font-black flex items-center ${isMe ? 'text-emerald-300' : 'text-white'}">${getUserIconHTML(p.username, 'w-5 h-5')}@${esc(p.username)} ${isTurn ? '<span class="tag tag-amber !py-0 !px-1 !text-[9px] ml-1">TURN</span>' : ''}</div>
                         <div class="text-[10px] text-slate-400">${score ? `Hand: ${score}` : 'Waiting'}${p.outcome ? ` • <strong class="${p.outcome === 'WIN' || p.outcome === 'BLACKJACK' ? 'text-emerald-400' : p.outcome === 'PUSH' ? 'text-amber-300' : 'text-rose-400'}">${esc(p.outcome)}</strong>` : ''}</div>
                       </div>
                       <div class="flex gap-1">${(p.cards || []).map(c => renderCardHTML(c)).join('')}</div>
@@ -3789,7 +4135,7 @@
                   <div class="text-[10.5px] font-black text-cyan-300">💬 Table Chat (${(curTbl.chat || []).length})</div>
                   <div class="space-y-1 max-h-28 overflow-y-auto pr-1">
                     ${(curTbl.chat || []).length ? (curTbl.chat || []).slice(-20).map(m => `
-                      <div class="text-[11px]"><strong class="text-cyan-300">@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>
+                      <div class="text-[11px] flex items-center gap-1"><strong class="text-cyan-300 flex items-center">${getUserIconHTML(m.user, 'w-4 h-4')}@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>
                     `).join('') : `<div class="text-[10.5px] text-slate-500">No messages yet. Say something to the table!</div>`}
                   </div>
                   <div class="flex gap-1.5">
@@ -3861,9 +4207,12 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   ${pb.bots.map(b => `
                     <div class="bg-slate-950/85 border ${b.winner ? 'border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.4)]' : b.folded ? 'border-slate-800 opacity-55' : 'border-slate-700'} rounded-xl p-2.5">
-                      <div class="flex items-center justify-between gap-1 mb-1.5">
-                        <span class="text-xs font-black text-white">${esc(b.name)}</span>
-                        <span class="tag !py-0 !px-1.5 !text-[9px] ${b.folded ? 'tag-live' : b.action === 'Raise' ? 'tag-amber' : 'tag-cyan'}">${esc(b.action)}</span>
+                      <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          ${renderBotAvatar(b, 'w-7 h-7')}
+                          <span class="text-xs font-black text-white truncate">${esc(b.name)}</span>
+                        </div>
+                        <span class="tag !py-0 !px-1.5 !text-[9px] shrink-0 ${b.folded ? 'tag-live' : b.action === 'Raise' ? 'tag-amber' : 'tag-cyan'}">${esc(b.action)}</span>
                       </div>
                       <div class="flex justify-center gap-1">${b.cards.map(c => renderCardHTML(c, !pb.done || b.folded)).join('')}</div>
                       ${pb.done && !b.folded && b.rank ? `<div class="text-[10px] font-bold text-amber-300 mt-1">${esc(b.rank)}</div>` : ''}
@@ -3929,7 +4278,7 @@
                     const showCards = isMe || curTbl.status === 'showdown';
                     return `<div class="bg-slate-950/85 border ${isTurn ? 'border-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2.5 flex items-center justify-between gap-2">
                       <div>
-                        <div class="text-xs font-black ${isMe ? 'text-emerald-300' : 'text-white'}">@${esc(p.username)} ${isTurn ? '<span class="tag tag-amber !py-0 !px-1 !text-[9px]">TURN</span>' : ''} ${p.folded ? '<span class="tag tag-live !py-0 !px-1 !text-[9px]">FOLD</span>' : ''}</div>
+                        <div class="text-xs font-black flex items-center ${isMe ? 'text-emerald-300' : 'text-white'}">${getUserIconHTML(p.username, 'w-5 h-5')}@${esc(p.username)} ${isTurn ? '<span class="tag tag-amber !py-0 !px-1 !text-[9px] ml-1">TURN</span>' : ''} ${p.folded ? '<span class="tag tag-live !py-0 !px-1 !text-[9px] ml-1">FOLD</span>' : ''}</div>
                         <div class="text-[10px] text-slate-400">Bet: ${fmtMoney(p.bet || 0)}${p.handRank && curTbl.status === 'showdown' ? ` • <strong class="text-amber-300">${esc(p.handRank)}</strong>` : ''}</div>
                       </div>
                       <div class="flex gap-1">
@@ -3950,7 +4299,7 @@
                   <div class="text-[10.5px] font-black text-cyan-300">💬 Table Chat (${(curTbl.chat || []).length})</div>
                   <div class="space-y-1 max-h-28 overflow-y-auto pr-1">
                     ${(curTbl.chat || []).length ? (curTbl.chat || []).slice(-20).map(m => `
-                      <div class="text-[11px]"><strong class="text-cyan-300">@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>
+                      <div class="text-[11px] flex items-center gap-1"><strong class="text-cyan-300 flex items-center">${getUserIconHTML(m.user, 'w-4 h-4')}@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>
                     `).join('') : `<div class="text-[10.5px] text-slate-500">No messages yet. Talk trash to the table!</div>`}
                   </div>
                   <div class="flex gap-1.5">
@@ -4021,17 +4370,17 @@
           const wh = casinoState.wheel;
           const grad = WHEEL_SEGMENTS.map((seg, i) => `${seg.color} ${i * 45}deg ${(i + 1) * 45}deg`).join(', ');
           body = `<div class="text-center py-4 space-y-4">
-            <div class="relative w-56 h-56 mx-auto">
-              <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10 text-2xl drop-shadow">🔻</div>
+            <div class="relative w-72 h-72 sm:w-80 sm:h-80 mx-auto">
+              <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10 text-3xl drop-shadow">🔻</div>
               <div id="wheelDisc" class="w-full h-full rounded-full border-4 border-amber-300/80 shadow-2xl relative overflow-hidden"
-                   style="background: conic-gradient(${grad}); transform: rotate(${wh.rotation}deg); transition: transform 3.2s cubic-bezier(0.12, 0.85, 0.18, 1);">
+                   style="background: conic-gradient(${grad}); transform: rotate(${wh.rotation}deg); transition: transform 3.2s cubic-bezier(0.12, 0.85, 0.18, 1); will-change: transform;">
                 ${WHEEL_SEGMENTS.map((seg, i) => `
-                  <div class="absolute left-1/2 top-1/2 font-black text-white text-xs drop-shadow"
-                       style="transform: translate(-50%, -50%) rotate(${i * 45 + 22.5}deg) translateY(-76px);">
-                    ${seg.label}
+                  <div class="absolute left-1/2 top-1/2 font-black text-white text-[11px] sm:text-xs whitespace-nowrap drop-shadow tracking-tight"
+                       style="transform: translate(-50%, -50%) rotate(${i * 45 + 22.5}deg) translateY(-92px) rotate(-90deg);">
+                    ${esc(seg.short || seg.label)}
                   </div>`).join('')}
               </div>
-              <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-950 border-2 border-amber-300 flex items-center justify-center font-black text-amber-300 text-xs shadow">
+              <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-slate-950 border-2 border-amber-300 flex items-center justify-center font-black text-amber-300 text-sm shadow">
                 $
               </div>
             </div>
@@ -4039,6 +4388,9 @@
             <button id="wheelSpinBtn" type="button" class="primary-btn !px-8 !py-3 !text-sm" ${wh.spinning ? 'disabled' : ''}>
               ${wh.spinning ? 'Spinning...' : '🎯 Spin the Wheel'}
             </button>
+            <div class="flex flex-wrap justify-center gap-1.5 max-w-md mx-auto pt-1">
+              ${WHEEL_SEGMENTS.map(seg => `<span class="tag !text-[10px]" style="border:1px solid ${seg.color};color:#fff;">${esc(seg.label)}</span>`).join('')}
+            </div>
           </div>`;
         } else if (casinoGame === 'needle') {
           const nd = casinoState.needle;
@@ -4243,10 +4595,11 @@
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                   ${u.bots.map((b, i) => `
-                    <div class="bg-slate-950/80 border ${u.turn === i + 1 && !u.done ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2">
-                      <div class="text-xs font-black text-white truncate">${esc(b.name)}</div>
+                    <div class="bg-slate-950/80 border ${u.turn === i + 1 && !u.done ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2 flex flex-col items-center gap-1">
+                      ${renderBotAvatar(b, 'w-10 h-10')}
+                      <div class="text-xs font-black text-white truncate w-full">${esc(b.name)}</div>
                       <div class="text-[11px] font-bold ${b.hand.length === 1 ? 'text-amber-300' : 'text-slate-400'}">${b.hand.length} card${b.hand.length === 1 ? '' : 's'}${b.hand.length === 1 ? ' (UNO!)' : ''}</div>
-                      ${b.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate mt-0.5">${esc(b.lastAction)}</div>` : ''}
+                      ${b.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate w-full mt-0.5">${esc(b.lastAction)}</div>` : ''}
                     </div>`).join('')}
                 </div>
                 <div class="flex items-center justify-center gap-4 py-2">
@@ -4310,8 +4663,9 @@
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   ${players.map((p, i) => `
-                    <div class="bg-slate-950/85 border ${curTbl.status === 'playing' && curTbl.turnIdx === i ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2">
-                      <div class="text-xs font-black ${p.key === me ? 'text-emerald-300' : 'text-white'} truncate">@${esc(p.username)}</div>
+                    <div class="bg-slate-950/85 border ${curTbl.status === 'playing' && curTbl.turnIdx === i ? 'border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.35)]' : 'border-slate-800'} rounded-xl p-2 flex flex-col items-center gap-1">
+                      ${getUserIconHTML(p.username, 'w-8 h-8')}
+                      <div class="text-xs font-black ${p.key === me ? 'text-emerald-300' : 'text-white'} truncate w-full">@${esc(p.username)}</div>
                       <div class="text-[10.5px] font-bold text-slate-400">${(p.hand || []).length} cards</div>
                       ${p.lastAction ? `<div class="text-[9.5px] text-cyan-300 font-bold truncate mt-0.5">${esc(p.lastAction)}</div>` : ''}
                     </div>`).join('')}
@@ -4350,7 +4704,7 @@
                 <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5 space-y-2 text-left">
                   <div class="text-[10.5px] font-black text-cyan-300">💬 Table Chat (${(curTbl.chat || []).length})</div>
                   <div class="space-y-1 max-h-24 overflow-y-auto pr-1">
-                    ${(curTbl.chat || []).length ? (curTbl.chat || []).slice(-15).map(m => `<div class="text-[11px]"><strong class="text-cyan-300">@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>`).join('') : `<div class="text-[10.5px] text-slate-500">No messages yet.</div>`}
+                    ${(curTbl.chat || []).length ? (curTbl.chat || []).slice(-15).map(m => `<div class="text-[11px] flex items-center gap-1"><strong class="text-cyan-300 flex items-center">${getUserIconHTML(m.user, 'w-4 h-4')}@${esc(m.user)}:</strong> <span class="text-slate-200">${esc(m.text)}</span></div>`).join('') : `<div class="text-[10.5px] text-slate-500">No messages yet.</div>`}
                   </div>
                   <div class="flex gap-1.5">
                     <input id="unoMpChatInput" type="text" maxlength="160" placeholder="Message table..." class="flex-1 !py-1 !text-xs" />
@@ -4459,7 +4813,7 @@
                 ${rows.length ? rows.map((r, i) => `
                   <tr>
                     <td class="font-black text-slate-400">${i + 1}</td>
-                    <td class="font-black text-white"><button type="button" class="hover:text-cyan-300 underline decoration-dotted underline-offset-2 text-left" data-open-profile="${esc(r.username)}">@${esc(r.username)}</button>${getUserTagBadge(r.username)}</td>
+                    <td class="font-black text-white">${getUserIconHTML(r.username, 'w-5 h-5')}<button type="button" class="hover:text-cyan-300 underline decoration-dotted underline-offset-2 text-left" data-open-profile="${esc(r.username)}">@${esc(r.username)}</button>${getUserTagBadge(r.username)}</td>
                     <td class="tabular font-bold">${fmtMoney(r.balance)}</td>
                     <td class="tabular font-black ${r.weekPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.weekPL >= 0 ? '+' : ''}${fmtMoney(r.weekPL)}</td>
                     <td class="tabular font-black text-cyan-300">${fmtMoney(r.allPL)}</td>
@@ -4526,7 +4880,7 @@
                     <div class="bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2 flex items-start justify-between gap-2">
                       <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                          <button type="button" class="text-xs font-black text-cyan-300 hover:underline" data-open-profile="${esc(m.user)}">@${esc(m.user)}</button>${getUserTagBadge(m.user)}
+                          ${getUserIconHTML(m.user, 'w-5 h-5')}<button type="button" class="text-xs font-black text-cyan-300 hover:underline" data-open-profile="${esc(m.user)}">@${esc(m.user)}</button>${getUserTagBadge(m.user)}
                           <span class="text-[10px] text-slate-500">${m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
                         </div>
                         <div class="text-xs text-slate-200 break-words mt-0.5">${esc(m.text)}</div>
@@ -4560,7 +4914,7 @@
                     return `<div class="flex ${isMine ? 'justify-end' : 'justify-start'}">
                       <div class="max-w-[82%] rounded-xl px-3 py-2 border ${isMine ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-50' : 'bg-slate-950/85 border-slate-700 text-slate-200'}">
                         <div class="flex items-center gap-1.5 justify-between mb-0.5">
-                          <span class="text-[10px] font-black ${isMine ? 'text-emerald-300' : 'text-cyan-300'}">@${esc(m.from)}</span>
+                          <span class="text-[10px] font-black flex items-center ${isMine ? 'text-emerald-300' : 'text-cyan-300'}">${getUserIconHTML(m.from, 'w-4 h-4')}@${esc(m.from)}</span>
                           <span class="text-[9.5px] text-slate-400">${m.ts ? new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span>
                         </div>
                         <div class="text-xs break-words">${esc(m.text)}</div>
@@ -4584,7 +4938,7 @@
                 ${window._fanSimLiveFeed.length ? window._fanSimLiveFeed.map((item, idx) => `
                   <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                      <button type="button" class="text-xs font-black text-white hover:text-cyan-300 truncate" data-open-profile="${esc(item.username)}">@${esc(item.username)}</button>${getUserTagBadge(item.username)}
+                      <div class="flex items-center min-w-0">${getUserIconHTML(item.username, 'w-5 h-5')}<button type="button" class="text-xs font-black text-white hover:text-cyan-300 truncate" data-open-profile="${esc(item.username)}">@${esc(item.username)}</button>${getUserTagBadge(item.username)}</div>
                       <span class="tag ${item.status === 'WON' ? 'tag-emerald' : item.status === 'LOST' ? 'tag-live' : 'tag-amber'}">${esc(item.status)}</span>
                     </div>
                     <div class="text-[11px] text-slate-300 font-semibold">${esc(item.title)}</div>
@@ -4601,58 +4955,13 @@
             </div>
           </div>
 
-          <!-- COMMUNITY PREDICTION MARKETS -->
-          <div class="panel mt-3">
-            <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-              <div>
-                <div class="font-black text-base">🔮 Community Prediction Markets</div>
-                <div class="text-xs text-slate-400">Create custom YES/NO predictions ($25 per bet). Pool splits evenly among winners when resolved by Admin.</div>
-              </div>
+          <!-- COMMUNITY MARKETS MOVED TO MARKETS TAB -->
+          <div class="panel mt-3 flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <div class="font-black text-sm">🔮 Looking for Community Prediction Markets?</div>
+              <div class="text-xs text-slate-400">They now live inside the <strong>📈 Markets</strong> tab alongside Polymarket &amp; ESPN!</div>
             </div>
-
-            <div class="flex flex-col sm:flex-row gap-2 mb-3">
-              <input id="commMktInput" type="text" maxlength="120" placeholder="Ask a YES/NO question (e.g. Will Eagles cover this Sunday?)" class="flex-1" />
-              <button id="commMktCreateBtn" type="button" class="primary-btn shrink-0">+ Create Market</button>
-            </div>
-
-            ${mkts.length ? `
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                ${mkts.map(m => {
-                  const bets = m.bets || [];
-                  const yesPool = bets.filter(b => b.side === 'YES').reduce((s, b) => s + Number(b.amount || 0), 0);
-                  const noPool = bets.filter(b => b.side === 'NO').reduce((s, b) => s + Number(b.amount || 0), 0);
-                  const total = yesPool + noPool;
-                  const resolved = m.status === 'RESOLVED';
-                  return `<div class="game-card flex flex-col gap-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="tag ${resolved ? 'tag-emerald' : 'tag-cyan'}">${resolved ? `RESOLVED: ${esc(m.winner)}` : 'OPEN'}</span>
-                      <span class="text-[10px] text-slate-400">by @${esc(m.creator)}</span>
-                    </div>
-                    <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
-                    <div class="flex justify-between text-[11px] font-bold">
-                      <span class="text-emerald-400">YES: ${fmtMoney(yesPool)}</span>
-                      <span class="text-slate-400">Pool: ${fmtMoney(total)}</span>
-                      <span class="text-rose-400">NO: ${fmtMoney(noPool)}</span>
-                    </div>
-                    ${!resolved ? `
-                      <div class="grid grid-cols-2 gap-1.5 mt-auto">
-                        <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="YES">
-                          <span class="text-[11px] font-black text-emerald-300">Bet YES ($25)</span>
-                        </button>
-                        <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="NO">
-                          <span class="text-[11px] font-black text-rose-300">Bet NO ($25)</span>
-                        </button>
-                      </div>` : ''}
-                    ${adminUnlocked ? `
-                      <div class="flex gap-1.5 pt-2 border-t border-slate-800 flex-wrap">
-                        ${!resolved ? `
-                          <button type="button" class="primary-btn !py-1 !px-2 !text-[10px]" data-cm-resolve="${esc(m.id)}" data-win="YES">Resolve YES</button>
-                          <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-300" data-cm-resolve="${esc(m.id)}" data-win="NO">Resolve NO</button>` : ''}
-                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400 ml-auto" data-cm-del="${esc(m.id)}">🗑️ Delete</button>
-                      </div>` : ''}
-                  </div>`;
-                }).join('')}
-              </div>` : `<div class="text-center py-6 text-slate-400 text-xs">No community predictions yet. Create the first one above!</div>`}
+            <button type="button" class="primary-btn !py-1.5 !px-3 !text-xs" data-tab="markets">Go to Markets →</button>
           </div>
         `;
       }
@@ -4896,13 +5205,80 @@
         if (!modal || !body) return;
         const acc = getCurrentAccount();
         if (acc) {
+          const bets = acc.bets || [];
+          const settled = bets.filter(b => b.status === 'WON' || b.status === 'LOST');
+          const wins = bets.filter(b => b.status === 'WON').length;
+          const winRate = settled.length ? Math.round((wins / settled.length) * 100) : 0;
+          const biggestWin = bets.filter(b => b.status === 'WON').reduce((m, b) => Math.max(m, Number(b.payout) || 0), 0);
+          const ownedThemeIds = Array.from(new Set(['default', ...(acc.ownedThemes || [])]));
+          const ownedIconIds = Array.from(new Set(['none', ...(acc.ownedIcons || [])]));
+          const ownedTagIds = Array.from(new Set(acc.ownedTags || []));
+          const curTheme = acc.activeTheme || 'default';
+          const curIcon = acc.activeIcon || 'none';
+          const curTag = acc.activeTag || '';
+
           body.innerHTML = `
             <div class="space-y-3">
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-1">
-                <div class="font-black text-base text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
-                <div class="text-xs text-slate-400">Weekly Bankroll: <strong class="text-emerald-400">${fmtMoney(acc.balance)}</strong></div>
-                <div class="text-xs text-slate-400">All-Time Funds: <strong class="text-amber-300">${fmtMoney(getAllTimeFunds(acc))}</strong></div>
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-black text-base text-white flex items-center">${getUserIconHTML(acc.username, 'w-7 h-7')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+                  <span class="tag tag-cyan">${wins}W - ${settled.length - wins}L</span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                  <div class="bg-slate-900/80 rounded-lg p-2">
+                    <div class="text-[9.5px] text-slate-400 font-bold">BANKROLL</div>
+                    <div class="font-black text-emerald-400 tabular">${fmtMoney(acc.balance)}</div>
+                  </div>
+                  <div class="bg-slate-900/80 rounded-lg p-2">
+                    <div class="text-[9.5px] text-slate-400 font-bold">ALL-TIME FUNDS</div>
+                    <div class="font-black text-amber-300 tabular">${fmtMoney(getAllTimeFunds(acc))}</div>
+                  </div>
+                  <div class="bg-slate-900/80 rounded-lg p-2">
+                    <div class="text-[9.5px] text-slate-400 font-bold">WIN RATE</div>
+                    <div class="font-black text-cyan-300 tabular">${winRate}%</div>
+                  </div>
+                  <div class="bg-slate-900/80 rounded-lg p-2">
+                    <div class="text-[9.5px] text-slate-400 font-bold">BIGGEST WIN</div>
+                    <div class="font-black text-white tabular">${fmtMoney(biggestWin)}</div>
+                  </div>
+                </div>
               </div>
+
+              <!-- MY LOCKER -->
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <div class="font-black text-xs text-amber-300 uppercase tracking-wider">🎒 My Locker (Owned Cosmetics)</div>
+                <div>
+                  <div class="text-[10px] font-bold text-slate-400 mb-1">Themes (${ownedThemeIds.length})</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${ownedThemeIds.map(id => {
+                      const t = SHOP_THEMES.find(x => x.id === id) || { id, name: id };
+                      const act = curTheme === id;
+                      return `<button type="button" class="pill-btn !py-0.5 !px-2 !text-[10px] ${act ? 'active' : ''}" data-equip-theme="${esc(id)}">${esc(t.name)}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold text-slate-400 mb-1">Account Icons (${ownedIconIds.length})</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${ownedIconIds.map(id => {
+                      const ic = SHOP_ICONS.find(x => x.id === id) || { id, name: id };
+                      const act = curIcon === id;
+                      return `<button type="button" class="pill-btn !py-0.5 !px-2 !text-[10px] ${act ? 'active' : ''}" data-equip-icon="${esc(id)}">${esc(ic.name)}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold text-slate-400 mb-1">Tags (${ownedTagIds.length})</div>
+                  <div class="flex flex-wrap gap-1">
+                    ${ownedTagIds.length ? ownedTagIds.map(id => {
+                      const lbl = getTagLabel(id) || id;
+                      const act = curTag === id;
+                      return `<button type="button" class="pill-btn !py-0.5 !px-2 !text-[10px] ${act ? 'active' : ''}" data-equip-tag="${esc(id)}">${esc(lbl)}</button>`;
+                    }).join('') : `<span class="text-[10.5px] text-slate-500">No tags owned yet — check the Daily Shop!</span>`}
+                  </div>
+                </div>
+              </div>
+
               <button id="openLoanBtn" type="button" class="ghost-btn w-full !py-2 !border-amber-400/50 !text-amber-200">🏦 Emergency Loan</button>
               <button id="logoutBtn" type="button" class="ghost-btn w-full !py-2 !text-rose-400">Sign Out</button>
             </div>
@@ -4947,7 +5323,7 @@
         body.innerHTML = `
           <div class="space-y-3">
             <div class="flex items-center justify-between gap-2">
-              <div class="font-black text-lg text-white">@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
+              <div class="font-black text-lg text-white flex items-center">${getUserIconHTML(acc.username, 'w-8 h-8')}@${esc(acc.username)}${getUserTagBadge(acc.username)}</div>
               <span class="tag tag-cyan">${wins}W - ${settled.length - wins}L</span>
             </div>
             <div class="grid grid-cols-2 gap-2">
@@ -4972,6 +5348,143 @@
           </div>
         `;
         modal.classList.remove('hidden');
+      }
+
+      async function openGameInsightsModal(gameId) {
+        const g = games.find(x => x.id === gameId);
+        const modal = document.getElementById('gameInsightsModal');
+        const titleEl = document.getElementById('gameInsightsTitle');
+        const body = document.getElementById('gameInsightsBody');
+        if (!g || !modal || !body) return;
+
+        if (titleEl) titleEl.textContent = `📊 ${g.away.abbr} @ ${g.home.abbr} • Insights`;
+        const awayPct = Math.round((g.odds?.awayProb ?? 0.5) * 100);
+        const homePct = 100 - awayPct;
+        const isLive = g.state === 'in';
+        const isPost = g.state === 'post';
+
+        body.innerHTML = `
+          <div class="space-y-3">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+              <div class="flex items-center justify-between text-xs font-bold mb-2">
+                <span class="tag tag-cyan">${esc(g.league)}</span>
+                <span class="tag ${isLive ? 'tag-live' : isPost ? 'tag-amber' : ''}">${esc(g.statusText)}</span>
+              </div>
+              <div class="grid grid-cols-3 items-center text-center gap-2">
+                <div>
+                  ${g.away.logo ? `<img src="${esc(g.away.logo)}" class="w-10 h-10 object-contain mx-auto mb-1" onerror="this.style.display='none'">` : ''}
+                  <div class="font-black text-sm text-white">${esc(g.away.shortName)}</div>
+                  <div class="text-[10px] text-slate-400">${esc(g.away.record || '')}</div>
+                  ${isLive || isPost ? `<div class="text-2xl font-black tabular text-white mt-0.5">${g.away.score}</div>` : ''}
+                </div>
+                <div class="text-xs font-black text-slate-500">VS</div>
+                <div>
+                  ${g.home.logo ? `<img src="${esc(g.home.logo)}" class="w-10 h-10 object-contain mx-auto mb-1" onerror="this.style.display='none'">` : ''}
+                  <div class="font-black text-sm text-white">${esc(g.home.shortName)}</div>
+                  <div class="text-[10px] text-slate-400">${esc(g.home.record || '')}</div>
+                  ${isLive || isPost ? `<div class="text-2xl font-black tabular text-white mt-0.5">${g.home.score}</div>` : ''}
+                </div>
+              </div>
+              <div class="mt-3">
+                <div class="flex justify-between text-[10px] font-bold mb-1">
+                  <span class="text-cyan-300">${esc(g.away.abbr)} ${awayPct}%</span>
+                  <span class="text-slate-400">Win Probability</span>
+                  <span class="text-emerald-400">${homePct}% ${esc(g.home.abbr)}</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                  <div style="width:${awayPct}%;background:var(--cyan);"></div>
+                  <div style="width:${homePct}%;background:var(--emerald);"></div>
+                </div>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                <div class="text-[9.5px] font-bold text-slate-400 uppercase">Spread</div>
+                <div class="text-xs font-black text-white mt-0.5">${esc(g.home.abbr)} ${g.odds.homeSpread > 0 ? '+' : ''}${g.odds.homeSpread}</div>
+              </div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                <div class="text-[9.5px] font-bold text-slate-400 uppercase">Moneyline</div>
+                <div class="text-xs font-black text-emerald-400 mt-0.5">${fmtOdds(g.odds.awayML)} / ${fmtOdds(g.odds.homeML)}</div>
+              </div>
+              <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2">
+                <div class="text-[9.5px] font-bold text-slate-400 uppercase">Total (O/U)</div>
+                <div class="text-xs font-black text-cyan-300 mt-0.5">${g.odds.total}</div>
+              </div>
+            </div>
+            <div id="gameInsightsLiveArea" class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-center text-xs text-slate-400">
+              ⏳ Pulling live ESPN matchup insights...
+            </div>
+          </div>
+        `;
+        modal.classList.remove('hidden');
+
+        try {
+          const sum = await fetchEspnPath(`/apis/site/v2/sports/${g.leaguePath}/summary?event=${g.rawId}`);
+          const liveEl = document.getElementById('gameInsightsLiveArea');
+          if (!liveEl) return;
+
+          const venue = sum?.gameInfo?.venue?.fullName || '';
+          const city = sum?.gameInfo?.venue?.address?.city || '';
+          const broadcast = sum?.header?.competitions?.[0]?.broadcasts?.[0]?.media?.shortName || '';
+          const leaders = [];
+          (sum?.leaders || []).forEach(tm => {
+            const tmAbbr = tm.team?.abbreviation || '';
+            (tm.leaders || []).slice(0, 3).forEach(cat => {
+              const top = cat.leaders?.[0];
+              if (top?.athlete?.displayName) {
+                leaders.push({
+                  team: tmAbbr,
+                  cat: cat.shortDisplayName || cat.displayName || 'Stat',
+                  name: top.athlete.displayName,
+                  val: top.displayValue || String(top.value ?? '')
+                });
+              }
+            });
+          });
+          const injuries = [];
+          (sum?.injuries || []).forEach(tm => {
+            const tmAbbr = tm.team?.abbreviation || '';
+            (tm.injuries || []).slice(0, 3).forEach(inj => {
+              if (inj?.athlete?.displayName) {
+                injuries.push({
+                  team: tmAbbr,
+                  name: inj.athlete.displayName,
+                  status: inj.status || inj.type?.description || 'OUT'
+                });
+              }
+            });
+          });
+
+          const infoMeta = [venue ? `🏟️ ${esc(venue)}${city ? ` (${esc(city)})` : ''}` : '', broadcast ? `📺 ${esc(broadcast)}` : ''].filter(Boolean).join(' &nbsp;•&nbsp; ');
+          liveEl.className = 'space-y-2.5 text-left';
+          liveEl.innerHTML = `
+            ${infoMeta ? `<div class="bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2 text-[11px] font-bold text-slate-300">${infoMeta}</div>` : ''}
+            ${leaders.length ? `
+              <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                <div class="text-[10.5px] font-black text-amber-300 uppercase">⭐ Team Stat Leaders</div>
+                ${leaders.map(l => `
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-200 font-bold">${esc(l.name)} <span class="text-slate-400">(${esc(l.team)} • ${esc(l.cat)})</span></span>
+                    <span class="text-cyan-300 font-black tabular">${esc(l.val)}</span>
+                  </div>`).join('')}
+              </div>` : ''}
+            ${injuries.length ? `
+              <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-2.5 space-y-1">
+                <div class="text-[10.5px] font-black text-rose-300 uppercase">🚑 Injury Report</div>
+                ${injuries.map(i => `
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-200 font-bold">${esc(i.name)} <span class="text-slate-400">(${esc(i.team)})</span></span>
+                    <span class="tag tag-live !py-0 !px-1.5 !text-[9px]">${esc(i.status)}</span>
+                  </div>`).join('')}
+              </div>` : ''}
+            ${!infoMeta && !leaders.length && !injuries.length ? `<div class="text-center text-xs text-slate-400 py-2">No extra ESPN summary stats available for this matchup yet.</div>` : ''}
+          `;
+        } catch (err) {
+          const liveEl = document.getElementById('gameInsightsLiveArea');
+          if (liveEl) {
+            liveEl.innerHTML = `<div class="text-xs text-amber-300 font-semibold">⚠️ Live ESPN summary is unavailable right now. Odds &amp; win probability above are still up to date!</div>`;
+          }
+        }
       }
 
       function renderSlipModal() {
@@ -5030,6 +5543,15 @@
         if (profBtn) { openProfileModal(profBtn.dataset.openProfile); return; }
         if (el.closest('#closeProfileBtn') || el.id === 'profileModal') {
           document.getElementById('profileModal')?.classList.add('hidden');
+          return;
+        }
+        if (el.closest('#closeGameInsightsBtn') || el.id === 'gameInsightsModal') {
+          document.getElementById('gameInsightsModal')?.classList.add('hidden');
+          return;
+        }
+        const insBtn = el.closest('[data-game-insights]');
+        if (insBtn) {
+          openGameInsightsModal(insBtn.dataset.gameInsights);
           return;
         }
         if (el.id === 'slipModal') { document.getElementById('slipModal')?.classList.add('hidden'); return; }
@@ -5112,6 +5634,12 @@
         }
 
         // --- SHOP HANDLERS ---
+        const shopSecBtn = el.closest('[data-shop-section]');
+        if (shopSecBtn) {
+          shopSection = shopSecBtn.dataset.shopSection;
+          render();
+          return;
+        }
         const shopCatBtn = el.closest('[data-shop-cat]');
         if (shopCatBtn) {
           shopThemeCat = shopCatBtn.dataset.shopCat;
@@ -5124,9 +5652,10 @@
           if (!acc) { openAuthModal(); return; }
           const t = SHOP_THEMES.find(x => x.id === buyThemeBtn.dataset.buyTheme);
           if (!t) return;
-          if (getAllTimeFunds(acc) < t.cost) { toast(`Need ${fmtMoney(t.cost)} in All-Time Funds.`, 'error'); return; }
+          const cost = Number(buyThemeBtn.dataset.cost) || t.cost;
+          if (getAllTimeFunds(acc) < cost) { toast(`Need ${fmtMoney(cost)} in All-Time Funds.`, 'error'); return; }
           updateCurrentAccount(a => {
-            spendFromAllTimeFunds(a, t.cost);
+            spendFromAllTimeFunds(a, cost);
             if (!a.ownedThemes) a.ownedThemes = ['default'];
             if (!a.ownedThemes.includes(t.id)) a.ownedThemes.push(t.id);
             a.activeTheme = t.id;
@@ -5140,6 +5669,7 @@
           updateCurrentAccount(a => { a.activeTheme = equipThemeBtn.dataset.equipTheme; });
           toast('🎨 Theme updated!', 'info');
           render();
+          if (!document.getElementById('authModal')?.classList.contains('hidden')) openAuthModal();
           return;
         }
         const buyTagBtn = el.closest('[data-buy-tag]');
@@ -5148,9 +5678,10 @@
           if (!acc) { openAuthModal(); return; }
           const t = SHOP_TAGS.find(x => x.id === buyTagBtn.dataset.buyTag);
           if (!t) return;
-          if (getAllTimeFunds(acc) < t.cost) { toast(`Need ${fmtMoney(t.cost)} in All-Time Funds.`, 'error'); return; }
+          const cost = Number(buyTagBtn.dataset.cost) || t.cost;
+          if (getAllTimeFunds(acc) < cost) { toast(`Need ${fmtMoney(cost)} in All-Time Funds.`, 'error'); return; }
           updateCurrentAccount(a => {
-            spendFromAllTimeFunds(a, t.cost);
+            spendFromAllTimeFunds(a, cost);
             if (!a.ownedTags) a.ownedTags = [];
             if (!a.ownedTags.includes(t.id)) a.ownedTags.push(t.id);
             a.activeTag = t.id;
@@ -5164,6 +5695,35 @@
           updateCurrentAccount(a => { a.activeTag = equipTagBtn.dataset.equipTag; });
           toast('🏷️ Tag updated!', 'info');
           render();
+          if (!document.getElementById('authModal')?.classList.contains('hidden')) openAuthModal();
+          return;
+        }
+        const buyIconBtn = el.closest('[data-buy-icon]');
+        if (buyIconBtn) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const ic = SHOP_ICONS.find(x => x.id === buyIconBtn.dataset.buyIcon);
+          if (!ic) return;
+          const cost = Number(buyIconBtn.dataset.cost) || ic.cost;
+          if (getAllTimeFunds(acc) < cost) { toast(`Need ${fmtMoney(cost)} in All-Time Funds.`, 'error'); return; }
+          updateCurrentAccount(a => {
+            spendFromAllTimeFunds(a, cost);
+            if (!a.ownedIcons) a.ownedIcons = ['none'];
+            if (!a.ownedIcons.includes(ic.id)) a.ownedIcons.push(ic.id);
+            a.activeIcon = ic.id;
+          });
+          toast(`👤 Bought & equipped ${ic.name} icon!`, 'success');
+          updateHeader();
+          render();
+          return;
+        }
+        const equipIconBtn = el.closest('[data-equip-icon]');
+        if (equipIconBtn) {
+          updateCurrentAccount(a => { a.activeIcon = equipIconBtn.dataset.equipIcon; });
+          toast('👤 Account icon updated!', 'info');
+          updateHeader();
+          render();
+          if (!document.getElementById('authModal')?.classList.contains('hidden')) openAuthModal();
           return;
         }
 
@@ -5179,21 +5739,27 @@
           return;
         }
 
+        const mktFilterBtn = el.closest('[data-mkt-filter]');
+        if (mktFilterBtn) { marketFilter = mktFilterBtn.dataset.mktFilter; render(); return; }
+        const mktAmtBtn = el.closest('[data-mkt-amt]');
+        if (mktAmtBtn) { marketOrderAmt = Math.max(1, Number(mktAmtBtn.dataset.mktAmt) || 25); render(); return; }
+        if (el.closest('#syncPolymarketBtn')) { syncPolymarket(true); return; }
+
         const buyMkt = el.closest('[data-buy-mkt]');
         if (buyMkt) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const m = markets.find(x => x.id === buyMkt.dataset.buyMkt);
+          const m = [...polymarketMarkets, ...markets].find(x => x.id === buyMkt.dataset.buyMkt);
           if (!m || m.isLocked) return;
           const side = buyMkt.dataset.side === 'NO' ? 'NO' : 'YES';
           const price = side === 'YES' ? m.yesPrice : m.noPrice;
-          const cost = 25;
+          const cost = Math.max(1, Number(marketOrderAmt) || 25);
           if ((Number(acc.balance) || 0) < cost) { toast(`Need ${fmtMoney(cost)} in bankroll.`, 'error'); return; }
           const shares = +(cost / Math.max(0.01, price)).toFixed(2);
           updateCurrentAccount(a => {
             a.balance = +((Number(a.balance) || 0) - cost).toFixed(2);
             if (!Array.isArray(a.positions)) a.positions = [];
-            a.positions.unshift({ marketId: m.id, question: m.question, side, shares, avgPrice: price });
+            a.positions.unshift({ marketId: m.id, source: m.source || 'ESPN', question: m.question, side, shares, avgPrice: price });
           });
           toast(`Bought ${shares} ${side} shares for ${fmtMoney(cost)}!`, 'success');
           render();
@@ -5223,7 +5789,7 @@
           updateCurrentAccount(a => {
             const pos = (a.positions || [])[idx];
             if (!pos) return;
-            const m = markets.find(x => x.id === pos.marketId);
+            const m = [...polymarketMarkets, ...markets].find(x => x.id === pos.marketId);
             const cur = m ? (pos.side === 'YES' ? m.yesPrice : m.noPrice) : pos.avgPrice;
             const val = +(pos.shares * cur).toFixed(2);
             a.balance = +(a.balance + val).toFixed(2);
@@ -5785,15 +6351,15 @@
           updateCurrentAccount(a => { a.balance = +(a.balance - w).toFixed(2); });
           recordCasinoLedger(w, 0);
           const deck = buildDeck();
+          const chosenBots = getRandomBots(3);
           casinoState.pokerBots = {
             deck, stage: 'preflop', ante: w, pot: w * 4, done: false, playerWon: false,
             player: [deck.pop(), deck.pop()],
             board: [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()],
-            bots: [
-              { name: '🤖 Nit Bot', style: 'nit', cards: [deck.pop(), deck.pop()], folded: false, action: 'In', rank: '', winner: false },
-              { name: '🤖 Gambler Bot', style: 'gambler', cards: [deck.pop(), deck.pop()], folded: false, action: 'In', rank: '', winner: false },
-              { name: '🤖 Shark Bot', style: 'shark', cards: [deck.pop(), deck.pop()], folded: false, action: 'In', rank: '', winner: false }
-            ],
+            bots: chosenBots.map(b => ({
+              name: b.name, img: b.img, style: b.style,
+              cards: [deck.pop(), deck.pop()], folded: false, action: 'In', rank: '', winner: false
+            })),
             msg: '4-Handed Bot Table dealt! Raise, Check/Call, or Fold?',
             color: 'var(--cyan)'
           };
@@ -6292,20 +6858,93 @@
             if (roll <= 0) { pickIdx = i; break; }
           }
           const seg = WHEEL_SEGMENTS[pickIdx];
-          wh.rotation = (wh.rotation % 360) + 360 * 5 + (360 - (pickIdx * 45 + 22.5));
+          const startRot = wh.rotation % 360;
+          const targetRot = startRot + 360 * 5 + (360 - (pickIdx * 45 + 22.5));
+          wh.rotation = startRot;
           render();
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const disc = document.getElementById('wheelDisc');
+              if (disc) disc.style.transform = `rotate(${targetRot}deg)`;
+              wh.rotation = targetRot;
+            });
+          });
           setTimeout(() => {
             wh.spinning = false;
-            const pay = +(w * seg.mult).toFixed(2);
-            if (pay > 0) {
-              updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
-              recordCasinoLedger(0, pay);
-              wh.msg = `🎯 Landed on ${seg.label}! Paid ${fmtMoney(pay)}`;
+            const acc = getCurrentAccount();
+            if (seg.type === 'free_slots') {
+              casinoState.slots.freeSpins = (casinoState.slots.freeSpins || 0) + 3;
+              wh.msg = '🎰 WON 3 Free $100 Slot Spins! (2x Payouts)';
               wh.color = 'var(--emerald)';
-              if (seg.mult >= 2) triggerCashRain(pay, 'WHEEL WIN!');
+              toast('🎰 Spin Wheel Prize: 3 Free Slot Spins added! Head to Slots to use them.', 'success');
+            } else if (seg.type === 'free_bet') {
+              const bonus = Number(seg.amount) || 100;
+              updateCurrentAccount(a => { a.balance = +(a.balance + bonus).toFixed(2); });
+              recordCasinoLedger(0, bonus);
+              wh.msg = `🎟️ WON a Free ${fmtMoney(bonus)} Bet! Added to your bankroll.`;
+              wh.color = 'var(--emerald)';
+              triggerCashRain(bonus, 'FREE $100 BET!');
+            } else if (seg.type === 'fixed_cash') {
+              const bonus = Number(seg.amount) || 250;
+              updateCurrentAccount(a => { a.balance = +(a.balance + bonus).toFixed(2); });
+              recordCasinoLedger(0, bonus);
+              wh.msg = `💵 WON ${fmtMoney(bonus)} Cash!`;
+              wh.color = 'var(--amber)';
+              triggerCashRain(bonus, 'WHEEL CASH!');
+            } else if (seg.type === 'free_theme') {
+              const owned = new Set(['default', ...(acc?.ownedThemes || [])]);
+              const unowned = SHOP_THEMES.filter(t => t.cost > 0 && !owned.has(t.id));
+              if (unowned.length) {
+                const prize = unowned[Math.floor(Math.random() * unowned.length)];
+                updateCurrentAccount(a => {
+                  if (!Array.isArray(a.ownedThemes)) a.ownedThemes = ['default'];
+                  a.ownedThemes.push(prize.id);
+                  a.activeTheme = prize.id;
+                });
+                wh.msg = `🎨 WON Free Theme: ${prize.name}! Equipped automatically.`;
+                wh.color = 'var(--emerald)';
+                toast(`🎨 Unlocked & equipped ${prize.name}!`, 'success');
+              } else {
+                const fallback = 500;
+                updateCurrentAccount(a => { a.balance = +(a.balance + fallback).toFixed(2); });
+                recordCasinoLedger(0, fallback);
+                wh.msg = `🎨 You own all themes! Awarded ${fmtMoney(fallback)} cash instead.`;
+                wh.color = 'var(--amber)';
+                triggerCashRain(fallback, 'ALL THEMES OWNED!');
+              }
+            } else if (seg.type === 'free_tag') {
+              const owned = new Set(acc?.ownedTags || []);
+              const unowned = SHOP_TAGS.filter(t => !t.earned && t.cost > 0 && !owned.has(t.id));
+              if (unowned.length) {
+                const prize = unowned[Math.floor(Math.random() * unowned.length)];
+                updateCurrentAccount(a => {
+                  if (!Array.isArray(a.ownedTags)) a.ownedTags = [];
+                  a.ownedTags.push(prize.id);
+                  a.activeTag = prize.id;
+                });
+                wh.msg = `🏷️ WON Free Tag: ${prize.label}! Equipped automatically.`;
+                wh.color = 'var(--emerald)';
+                toast(`🏷️ Unlocked & equipped ${prize.label}!`, 'success');
+              } else {
+                const fallback = 250;
+                updateCurrentAccount(a => { a.balance = +(a.balance + fallback).toFixed(2); });
+                recordCasinoLedger(0, fallback);
+                wh.msg = `🏷️ You own all tags! Awarded ${fmtMoney(fallback)} cash instead.`;
+                wh.color = 'var(--amber)';
+                triggerCashRain(fallback, 'ALL TAGS OWNED!');
+              }
             } else {
-              wh.msg = 'Landed on 0x — spin again!';
-              wh.color = 'var(--rose)';
+              const pay = +(w * (seg.mult || 0)).toFixed(2);
+              if (pay > 0) {
+                updateCurrentAccount(a => { a.balance = +(a.balance + pay).toFixed(2); });
+                recordCasinoLedger(0, pay);
+                wh.msg = `🎯 Landed on ${seg.label}! Paid ${fmtMoney(pay)}`;
+                wh.color = 'var(--emerald)';
+                if (seg.mult >= 2) triggerCashRain(pay, 'WHEEL WIN!');
+              } else {
+                wh.msg = 'Landed on 0x — spin again!';
+                wh.color = 'var(--rose)';
+              }
             }
             render();
           }, 3250);
@@ -6593,11 +7232,10 @@
           const deck = buildUnoDeck();
           const draw = () => deck.length ? deck.pop() : buildUnoDeck().pop();
           const playerHand = Array.from({ length: 7 }, draw);
-          const bots = [
-            { name: '🤖 Ace', hand: Array.from({ length: 7 }, draw) },
-            { name: '🤖 Nova', hand: Array.from({ length: 7 }, draw) },
-            { name: '🤖 Blitz', hand: Array.from({ length: 7 }, draw) }
-          ];
+          const chosenBots = getRandomBots(3);
+          const bots = chosenBots.map(b => ({
+            name: b.name, img: b.img, hand: Array.from({ length: 7 }, draw), lastAction: ''
+          }));
           let topCard = draw();
           while (topCard.c === 'W') topCard = draw();
           casinoState.uno = {
@@ -7532,6 +8170,16 @@
       }
 
       document.addEventListener('input', (e) => {
+        if (e.target?.id === 'marketSearchInput') {
+          marketSearch = e.target.value || '';
+          render();
+          return;
+        }
+        if (e.target?.id === 'marketOrderAmtInput') {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && v >= 1) marketOrderAmt = v;
+          return;
+        }
         if (e.target?.id === 'casinoWagerInput') {
           const v = Number(e.target.value);
           if (Number.isFinite(v) && v >= 5) casinoWager = v;
@@ -7580,8 +8228,10 @@
         if (savedCl.trim()) showChangelogModal(savedCl);
       } catch (e) {}
       syncESPN(false);
+      syncPolymarket(false);
       if (!newsItems.length) fetchNews(false);
       setInterval(() => syncESPN(false), 20000);
+      setInterval(() => syncPolymarket(false), 60000);
       setInterval(() => cleanupStalePokerTables(), 30000);
     })();
   </script>

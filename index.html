@@ -100,6 +100,16 @@
         inset 0 1px 0 rgba(209, 250, 229, 0.28);
     }
     .odds-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    @keyframes odds-flash-up {
+      0% { background: rgba(16, 185, 129, 0.55); border-color: #34d399; box-shadow: 0 0 18px rgba(16, 185, 129, 0.65); }
+      100% { background: linear-gradient(180deg, rgba(19, 31, 56, 0.96), rgba(9, 16, 31, 0.98)); border-color: rgba(71, 85, 105, 0.65); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+    }
+    @keyframes odds-flash-down {
+      0% { background: rgba(244, 63, 94, 0.55); border-color: #fb7185; box-shadow: 0 0 18px rgba(244, 63, 94, 0.65); }
+      100% { background: linear-gradient(180deg, rgba(19, 31, 56, 0.96), rgba(9, 16, 31, 0.98)); border-color: rgba(71, 85, 105, 0.65); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+    }
+    .odds-flash-up { animation: odds-flash-up 1.6s ease-out; }
+    .odds-flash-down { animation: odds-flash-down 1.6s ease-out; }
     .pill-btn {
       padding: 6px 13px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
       background: linear-gradient(180deg, rgba(22, 34, 60, 0.95), rgba(12, 20, 38, 0.95));
@@ -444,10 +454,10 @@
       </div>
 
       <!-- SYNC PILL -->
-      <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-700/70 bg-slate-950/80 flex-1 min-w-[210px] max-w-md">
-        <span id="syncDot" class="dot"></span>
-        <span id="syncTxt" class="text-[11px] font-semibold text-slate-300 truncate flex-1">Initializing ESPN sync...</span>
-        <button id="syncBtn" type="button" class="ghost-btn !py-1 !px-2 !text-[10.5px]">🔄 Sync</button>
+      <div class="flex items-center gap-2.5 pl-3.5 pr-1.5 py-1.5 rounded-xl border border-slate-700/80 bg-slate-950/90 flex-1 min-w-[240px] max-w-md shadow-inner">
+        <span id="syncDot" class="dot shrink-0"></span>
+        <span id="syncTxt" class="text-[11.5px] font-bold text-slate-200 truncate flex-1 tabular">Initializing ESPN sync...</span>
+        <button id="syncBtn" type="button" class="ghost-btn !rounded-lg !py-1 !px-3 !text-[11px] shrink-0">🔁 Sync</button>
       </div>
 
       <!-- BALANCE, SLIP & ACCOUNT -->
@@ -472,10 +482,10 @@
       <button type="button" class="nav-btn" data-tab="news">📰 News</button>
       <button type="button" class="nav-btn" data-tab="mybets">🎟️ My Bets</button>
       <button type="button" class="nav-btn" data-tab="casino">🎰 Casino</button>
-      <button type="button" class="nav-btn" data-tab="shop">🛍️ Shop</button>
+      <button type="button" class="nav-btn" data-tab="games">🎮 Games <span class="tag tag-emerald !py-0 !px-1.5 !text-[9px] ml-1">NEW</span></button>
+      <button type="button" class="nav-btn" data-tab="shop">🛍️ Shop <span class="tag tag-emerald !py-0 !px-1.5 !text-[9px] ml-1">NEW</span></button>
       <button type="button" class="nav-btn" data-tab="community">💬 Community</button>
       <button type="button" class="nav-btn" data-tab="leaderboard">🏆 Leaderboard</button>
-      <button type="button" class="nav-btn" data-tab="admin">🛡️ Admin</button>
     </nav>
 
     <!-- LIVE SCROLLING TICKER -->
@@ -784,8 +794,56 @@
             },
             (err) => console.warn('FanSim basetheme listener warning:', err)
           );
+
+          // Listen for live site-wide Game of the Day (+25% Profit Boost)
+          onSnapshot(
+            doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'gotd'),
+            (snap) => {
+              const gameId = snap.exists() ? String(snap.data()?.gameId || '') : '';
+              if (typeof window.FanSimMergeGameOfTheDay === 'function') {
+                window.FanSimMergeGameOfTheDay(gameId);
+              }
+            },
+            (err) => console.warn('FanSim GOTD listener warning:', err)
+          );
+
+          // Listen for live site-wide Special Event Profit Boost
+          onSnapshot(
+            doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'eventboost'),
+            (snap) => {
+              const data = snap.exists() ? snap.data() : { mode: 'none', pct: 0, label: '' };
+              if (typeof window.FanSimMergeEventBoost === 'function') {
+                window.FanSimMergeEventBoost(data);
+              }
+            },
+            (err) => console.warn('FanSim Event Boost listener warning:', err)
+          );
         } catch (err) {
           console.warn('FanSim Firebase init warning:', err);
+        }
+      },
+      async saveEventBoost(data) {
+        if (!this.ready || !this.user) return;
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'eventboost'), {
+            mode: String(data?.mode || 'none'),
+            pct: Math.max(0, Number(data?.pct) || 0),
+            label: String(data?.label || ''),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('FanSim Event Boost save warning:', err);
+        }
+      },
+      async saveGameOfTheDay(gameId) {
+        if (!this.ready || !this.user) return;
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'gotd'), {
+            gameId: String(gameId || ''),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('FanSim GOTD save warning:', err);
         }
       },
       async saveBaseTheme(themeId) {
@@ -957,6 +1015,7 @@
       const STORAGE_COMMUNITY_MARKETS = 'fansim_fresh_comm_markets_v1';
       const STORAGE_HOUSE_STATS = 'fansim_fresh_house_stats_v1';
       const STORAGE_GAME_OF_DAY = 'fansim_fresh_gotd_v1';
+      const STORAGE_EVENT_BOOST = 'fansim_fresh_eventboost_v1';
       const STORAGE_BASE_THEME = 'fansim_fresh_basetheme_v1';
       let siteBaseTheme = 'default';
       try { siteBaseTheme = localStorage.getItem(STORAGE_BASE_THEME) || 'default'; } catch (e) {}
@@ -964,13 +1023,25 @@
       let adminUnlocked = false;
       let gameOfTheDayId = '';
       try { gameOfTheDayId = localStorage.getItem(STORAGE_GAME_OF_DAY) || ''; } catch (e) {}
-      let houseStats = { casinoIn: 0, casinoOut: 0 };
+      let eventBoost = { mode: 'none', pct: 0, label: '' };
       try {
-        const hs = JSON.parse(localStorage.getItem(STORAGE_HOUSE_STATS) || 'null');
-        if (hs && typeof hs === 'object') {
-          houseStats = { casinoIn: Number(hs.casinoIn) || 0, casinoOut: Number(hs.casinoOut) || 0 };
+        const eb = JSON.parse(localStorage.getItem(STORAGE_EVENT_BOOST) || 'null');
+        if (eb && typeof eb === 'object') {
+          eventBoost = { mode: String(eb.mode || 'none'), pct: Number(eb.pct) || 0, label: String(eb.label || '') };
         }
       } catch (e) {}
+      function getSportsbookEventMult() {
+        if ((eventBoost.mode === 'sportsbook' || eventBoost.mode === 'both') && eventBoost.pct > 0) {
+          return 1 + (eventBoost.pct / 100);
+        }
+        return 1;
+      }
+      function getCasinoEventMult() {
+        if ((eventBoost.mode === 'casino' || eventBoost.mode === 'both') && eventBoost.pct > 0) {
+          return 1 + (eventBoost.pct / 100);
+        }
+        return 1;
+      }
       const STORAGE_MEGAPOT = 'fansim_fresh_megapot_v1';
       const MEGAPOT_SEED = 1000;
       let megaPot = MEGAPOT_SEED;
@@ -1020,6 +1091,33 @@
         } catch (e) {}
         if (typeof applyActiveTheme === 'function') applyActiveTheme();
       };
+      window.FanSimMergeGameOfTheDay = function (gameId) {
+        gameOfTheDayId = String(gameId || '');
+        try {
+          if (gameOfTheDayId) localStorage.setItem(STORAGE_GAME_OF_DAY, gameOfTheDayId);
+          else localStorage.removeItem(STORAGE_GAME_OF_DAY);
+        } catch (e) {}
+        if (typeof render === 'function') render(true);
+      };
+      window.FanSimMergeEventBoost = function (data) {
+        eventBoost = {
+          mode: String(data?.mode || 'none'),
+          pct: Math.max(0, Number(data?.pct) || 0),
+          label: String(data?.label || '')
+        };
+        try { localStorage.setItem(STORAGE_EVENT_BOOST, JSON.stringify(eventBoost)); } catch (e) {}
+        if (typeof render === 'function') render(true);
+      };
+      let houseStats = { casinoIn: 0, casinoOut: 0 };
+      try {
+        const savedHs = JSON.parse(localStorage.getItem(STORAGE_HOUSE_STATS) || 'null');
+        if (savedHs && typeof savedHs === 'object') {
+          houseStats = {
+            casinoIn: Number(savedHs.casinoIn) || 0,
+            casinoOut: Number(savedHs.casinoOut) || 0
+          };
+        }
+      } catch (e) {}
       function saveHouseStats() {
         try { localStorage.setItem(STORAGE_HOUSE_STATS, JSON.stringify(houseStats)); } catch (e) {}
       }
@@ -1343,18 +1441,68 @@
       }
       const SHOP_ICONS = [
         { id: 'none', name: 'Default (👤)', cat: 'DEFAULT', cost: 0, img: '' },
-        // Athletes ($10,000)
-        { id: 'ath_lebron', name: 'LeBron James', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png' },
-        { id: 'ath_curry', name: 'Stephen Curry', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3975.png' },
+        // NFL Athletes ($10,000)
         { id: 'ath_mahomes', name: 'Patrick Mahomes', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png' },
         { id: 'ath_hurts', name: 'Jalen Hurts', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4040715.png' },
-        { id: 'ath_saquon', name: 'Saquon Barkley', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3929645.png' },
-        { id: 'ath_embiid', name: 'Joel Embiid', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3059318.png' },
-        { id: 'ath_harper', name: 'Bryce Harper', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30951.png' },
-        { id: 'ath_ohtani', name: 'Shohei Ohtani', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/39832.png' },
+        { id: 'ath_saquon', name: 'Saquon Barkley', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/3929645.png&w=350&h=254' },
         { id: 'ath_allen', name: 'Josh Allen', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png' },
+        { id: 'ath_lamar', name: 'Lamar Jackson', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3916387.png' },
+        { id: 'ath_burrow', name: 'Joe Burrow', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3915511.png' },
+        { id: 'ath_jj', name: 'Justin Jefferson', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4262921.png' },
+        { id: 'ath_tyreek', name: 'Tyreek Hill', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3116406.png' },
+        { id: 'ath_kelce', name: 'Travis Kelce', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/15847.png' },
+        { id: 'ath_cmc', name: 'Christian McCaffrey', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3117251.png' },
+        { id: 'ath_ceedee', name: 'CeeDee Lamb', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4241389.png' },
+        { id: 'ath_chase', name: 'Ja\'Marr Chase', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4362628.png' },
+        { id: 'ath_ajbrown', name: 'A.J. Brown', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4047646.png' },
+        { id: 'ath_devonta', name: 'DeVonta Smith', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4241478.png' },
+        { id: 'ath_henry', name: 'Derrick Henry', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3043078.png' },
+        { id: 'ath_parsons', name: 'Micah Parsons', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4361423.png' },
+        { id: 'ath_watt', name: 'T.J. Watt', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3045282.png' },
+        // NBA Athletes ($10,000)
+        { id: 'ath_lebron', name: 'LeBron James', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png' },
+        { id: 'ath_curry', name: 'Stephen Curry', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3975.png' },
+        { id: 'ath_embiid', name: 'Joel Embiid', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3059318.png' },
+        { id: 'ath_maxey', name: 'Tyrese Maxey', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/4431678.png' },
         { id: 'ath_kd', name: 'Kevin Durant', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png' },
         { id: 'ath_giannis', name: 'Giannis', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png' },
+        { id: 'ath_jokic', name: 'Nikola Jokic', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3112335.png' },
+        { id: 'ath_luka', name: 'Luka Doncic', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3945274.png' },
+        { id: 'ath_tatum', name: 'Jayson Tatum', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/4065648.png' },
+        { id: 'ath_sga', name: 'Shai Gilgeous-Alexander', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/4278073.png' },
+        { id: 'ath_ant', name: 'Anthony Edwards', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/4594268.png' },
+        { id: 'ath_ja', name: 'Ja Morant', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/4279888.png' },
+        { id: 'ath_ad', name: 'Anthony Davis', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/6583.png' },
+        { id: 'ath_booker', name: 'Devin Booker', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3136193.png' },
+        { id: 'ath_brunson', name: 'Jalen Brunson', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/3934672.png' },
+        { id: 'ath_wemby', name: 'Victor Wembanyama', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/5104157.png' },
+        { id: 'ath_kyrie', name: 'Kyrie Irving', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nba/players/full/6442.png' },
+        // MLB Athletes ($10,000)
+        { id: 'ath_harper', name: 'Bryce Harper', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30951.png' },
+        { id: 'ath_ohtani', name: 'Shohei Ohtani', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/39832.png' },
+        { id: 'ath_judge', name: 'Aaron Judge', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/33192.png' },
+        { id: 'ath_trout', name: 'Mike Trout', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30836.png' },
+        { id: 'ath_mookie', name: 'Mookie Betts', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/33039.png' },
+        { id: 'ath_soto', name: 'Juan Soto', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/36969.png' },
+        { id: 'ath_acuna', name: 'Ronald Acuna Jr.', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/36185.png' },
+        { id: 'ath_turner', name: 'Trea Turner', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/33710.png' },
+        { id: 'ath_schwarber', name: 'Kyle Schwarber', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/33712.png' },
+        { id: 'ath_freeman', name: 'Freddie Freeman', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30193.png' },
+        { id: 'ath_tatis', name: 'Fernando Tatis Jr.', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mlb/players/full/35983.png' },
+        // NHL Athletes ($10,000)
+        { id: 'ath_mcdavid', name: 'Connor McDavid', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nhl/players/full/3895074.png' },
+        { id: 'ath_crosby', name: 'Sidney Crosby', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nhl/players/full/3114.png' },
+        { id: 'ath_ovechkin', name: 'Alex Ovechkin', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nhl/players/full/3101.png' },
+        { id: 'ath_matthews', name: 'Auston Matthews', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nhl/players/full/4024123.png' },
+        { id: 'ath_mackinnon', name: 'Nathan MacKinnon', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/nhl/players/full/3041969.png' },
+        { id: 'ath_bedard', name: 'Connor Bedard', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/combiner/i?img=/i/headshots/nhl/players/full/5149257.png&w=350&h=254' },
+        // Soccer, UFC, Tennis & Golf ($10,000)
+        { id: 'ath_messi', name: 'Lionel Messi', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/soccer/players/full/45843.png' },
+        { id: 'ath_ronaldo', name: 'Cristiano Ronaldo', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/22774.png&w=350&h=254' },
+        { id: 'ath_mbappe', name: 'Kylian Mbappe', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/combiner/i?img=/i/headshots/soccer/players/full/231388.png&w=350&h=254' },
+        { id: 'ath_mcgregor', name: 'Conor McGregor', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mma/players/full/3022677.png' },
+        { id: 'ath_jones', name: 'Jon Jones', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/mma/players/full/2335639.png' },
+        { id: 'ath_tiger', name: 'Tiger Woods', cat: 'ATHLETE', cost: 10000, img: 'https://a.espncdn.com/i/headshots/golf/players/full/462.png' },
         // Celebrity Icons ($10,000) — served locally from public/celebs/
         { id: 'cel_madison', name: 'Madison Beer', cat: 'CELEB', cost: 10000, img: './celebs/madison.jpg' },
         { id: 'cel_shakira', name: 'Shakira', cat: 'CELEB', cost: 10000, img: './celebs/shakira.jpg' },
@@ -1364,6 +1512,20 @@
         { id: 'cel_obama', name: 'Barack Obama', cat: 'CELEB', cost: 10000, img: './celebs/obama.jpg' },
         { id: 'cel_livvy', name: 'Livvy Dunne', cat: 'CELEB', cost: 10000, img: './celebs/livvy.jpg' },
         { id: 'cel_megan', name: 'Megan Fox', cat: 'CELEB', cost: 10000, img: './celebs/megan.jpg' },
+        { id: 'cel_taylor', name: 'Taylor Swift', cat: 'CELEB', cost: 10000, img: './celebs/taylor.jpg' },
+        { id: 'cel_drake', name: 'Drake', cat: 'CELEB', cost: 10000, img: './celebs/drake.jpg' },
+        { id: 'cel_rihanna', name: 'Rihanna', cat: 'CELEB', cost: 10000, img: './celebs/rihanna.jpg' },
+        { id: 'cel_travis', name: 'Travis Scott', cat: 'CELEB', cost: 10000, img: './celebs/travis.jpg' },
+        { id: 'cel_kanye', name: 'Kanye West', cat: 'CELEB', cost: 10000, img: './celebs/kanye.jpg' },
+        { id: 'cel_sabrina', name: 'Sabrina Carpenter', cat: 'CELEB', cost: 10000, img: './celebs/sabrina.jpg' },
+        { id: 'cel_zendaya', name: 'Zendaya', cat: 'CELEB', cost: 10000, img: './celebs/zendaya.jpg' },
+        { id: 'cel_margot', name: 'Margot Robbie', cat: 'CELEB', cost: 10000, img: './celebs/margot.jpg' },
+        { id: 'cel_therock', name: 'The Rock', cat: 'CELEB', cost: 10000, img: './celebs/therock.jpg' },
+        { id: 'cel_kevinhart', name: 'Kevin Hart', cat: 'CELEB', cost: 10000, img: './celebs/kevinhart.jpg' },
+        { id: 'cel_leo', name: 'Leonardo DiCaprio', cat: 'CELEB', cost: 10000, img: './celebs/leo.jpg' },
+        { id: 'cel_ryan', name: 'Ryan Reynolds', cat: 'CELEB', cost: 10000, img: './celebs/ryan.jpg' },
+        { id: 'cel_billie', name: 'Billie Eilish', cat: 'CELEB', cost: 10000, img: './celebs/billie.jpg' },
+        { id: 'cel_weeknd', name: 'The Weeknd', cat: 'CELEB', cost: 10000, img: './celebs/weeknd.jpg' },
         // Team Logos ($7,500)
         { id: 'tm_eagles', name: 'Eagles Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png' },
         { id: 'tm_chiefs', name: 'Chiefs Logo', cat: 'TEAM', cost: 7500, img: 'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png' },
@@ -1436,31 +1598,105 @@
       }
 
       // Core app state variables
-      const LEAGUES = [
-        { key: 'ALL', label: 'All Leagues', path: '' },
-        { key: 'NBA', label: '🏀 NBA', path: 'basketball/nba' },
-        { key: 'NFL', label: '🏈 NFL', path: 'football/nfl' },
-        { key: 'NHL', label: '🏒 NHL', path: 'hockey/nhl' },
-        { key: 'MLB', label: '⚾ MLB', path: 'baseball/mlb' },
-        { key: 'NCAAB', label: '🏀 NCAAB', path: 'basketball/mens-college-basketball' },
-        { key: 'NCAAF', label: '🏈 NCAAF', path: 'football/college-football' },
-        { key: 'EPL', label: '⚽ EPL', path: 'soccer/eng.1' },
-        { key: 'MLS', label: '⚽ MLS', path: 'soccer/usa.1' }
-      ];
-      let activeTab = 'sportsbook';
-      let leagueFilter = 'ALL';
-      let playerLeagueFilter = 'ALL';
-      let newsLeagueFilter = 'ALL';
-      let lbView = 'weekly';
-      let myBetsTab = 'active'; // 'active' | 'previous'
       let games = [];
+      let prevOddsMap = new Map();
+      let oddsFlashMap = new Map();
       let markets = [];
       let polymarketMarkets = [];
       let polymarketLoading = false;
       let polymarketLastSync = 0;
-      let marketFilter = 'ALL'; // 'ALL' | 'POLYMARKET' | 'ESPN'
+      const STORAGE_MKT_HIST = 'fansim_fresh_mkt_hist_v1';
+      let marketPriceHistory = {};
+      try { marketPriceHistory = JSON.parse(localStorage.getItem(STORAGE_MKT_HIST) || '{}'); } catch (e) { marketPriceHistory = {}; }
+      function recordMarketPrice(id, yesPrice) {
+        if (!id) return;
+        const p = Math.round(Math.max(0.01, Math.min(0.99, Number(yesPrice) || 0.5)) * 100);
+        if (!Array.isArray(marketPriceHistory[id])) marketPriceHistory[id] = [];
+        const arr = marketPriceHistory[id];
+        if (!arr.length || arr[arr.length - 1] !== p) {
+          arr.push(p);
+          if (arr.length > 24) arr.shift();
+          try { localStorage.setItem(STORAGE_MKT_HIST, JSON.stringify(marketPriceHistory)); } catch (e) {}
+        }
+      }
+      function renderMarketSparkline(id, currentYesCents) {
+        const raw = marketPriceHistory[id] || [];
+        const arr = raw.length >= 2 ? raw : [currentYesCents, currentYesCents];
+        const min = Math.min(...arr);
+        const max = Math.max(...arr);
+        const span = Math.max(4, max - min);
+        const w = 160, h = 24, pad = 2;
+        const pts = arr.map((v, i) => {
+          const x = ((i / (arr.length - 1)) * (w - pad * 2) + pad).toFixed(1);
+          const y = (h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1);
+          return `${x},${y}`;
+        }).join(' ');
+        const delta = arr[arr.length - 1] - arr[0];
+        const stroke = delta > 0 ? '#10b981' : delta < 0 ? '#f43f5e' : '#38bdf8';
+        const badge = delta > 0 ? `+${delta}¢` : delta < 0 ? `${delta}¢` : `${currentYesCents}¢`;
+        return `<div class="flex items-center gap-2 bg-slate-950/60 border border-slate-800/70 rounded-lg px-2 py-1">
+          <svg viewBox="0 0 ${w} ${h}" class="flex-1 h-5 overflow-visible" preserveAspectRatio="none">
+            <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+          </svg>
+          <span class="text-[9.5px] font-black tabular shrink-0" style="color:${stroke};">${badge}</span>
+        </div>`;
+      }
+      let activeTab = 'sportsbook';
+      let leagueFilter = 'ALL';
+      let sportsbookLiveOnly = false;
+      let sportsbookSearch = '';
+      let playerLeagueFilter = 'ALL';
+      let newsLeagueFilter = 'ALL';
+      let lbView = 'weekly';
+      let myBetsTab = 'active';
+      const LEAGUES = [
+        { key: 'ALL', label: 'All Leagues', path: '' },
+        { key: 'NBA', label: '🏀 NBA', path: 'basketball/nba' },
+        { key: 'WNBA', label: '🏀 WNBA', path: 'basketball/wnba' },
+        { key: 'NFL', label: '🏈 NFL', path: 'football/nfl' },
+        { key: 'NHL', label: '🏒 NHL', path: 'hockey/nhl' },
+        { key: 'MLB', label: '⚾ MLB', path: 'baseball/mlb' },
+        { key: 'NCAAB', label: '🏀 NCAAB', path: 'basketball/mens-college-basketball' },
+        { key: 'NCAAW', label: '🏀 NCAAW', path: 'basketball/womens-college-basketball' },
+        { key: 'NCAAF', label: '🏈 NCAAF', path: 'football/college-football' },
+        { key: 'EPL', label: '⚽ EPL', path: 'soccer/eng.1' },
+        { key: 'UCL', label: '⚽ UCL', path: 'soccer/uefa.champions' },
+        { key: 'LALIGA', label: '⚽ La Liga', path: 'soccer/esp.1' },
+        { key: 'MLS', label: '⚽ MLS', path: 'soccer/usa.1' },
+        { key: 'UFC', label: '🥊 UFC', path: 'mma/ufc', kind: 'ufc' },
+        { key: 'ATP', label: '🎾 ATP', path: 'tennis/atp', kind: 'tennis' },
+        { key: 'WTA', label: '🎾 WTA', path: 'tennis/wta', kind: 'tennis' }
+      ];
+      let marketFilter = 'ALL'; // 'ALL' | 'POLYMARKET' | 'ESPN' | 'COMMUNITY' | 'FLASH'
       let marketSearch = '';
       let marketOrderAmt = 25;
+      // 5-Minute Flash Markets state (Crypto + Live ESPN)
+      const FLASH_ROUND_MS = 5 * 60 * 1000;
+      let flashCryptoPrices = {
+        BTC: { name: 'Bitcoin', icon: '₿', price: 98420.50, startPrice: 98420.50 },
+        ETH: { name: 'Ethereum', icon: 'Ξ', price: 3420.80, startPrice: 3420.80 },
+        SOL: { name: 'Solana', icon: '◎', price: 192.40, startPrice: 192.40 },
+        DOGE: { name: 'Dogecoin', icon: 'Ð', price: 0.3420, startPrice: 0.3420 }
+      };
+      let flashRoundId = Math.floor(Date.now() / FLASH_ROUND_MS);
+      const STORAGE_FLASH_BETS = 'fansim_fresh_flash_bets_v1';
+      let flashBets = []; // { id, type: 'CRYPTO'|'ESPN', symbol/gameId, label, side, entryPrice/entryScore, amount, payout, roundId, endsAt }
+      try { flashBets = JSON.parse(localStorage.getItem(STORAGE_FLASH_BETS) || '[]'); } catch (e) { flashBets = []; }
+      function saveFlashBets() {
+        try { localStorage.setItem(STORAGE_FLASH_BETS, JSON.stringify(flashBets)); } catch (e) {}
+        const acc = getCurrentAccount();
+        if (acc) {
+          updateCurrentAccount(a => { a.flashBets = flashBets; });
+        }
+      }
+      function loadAccountFlashBets() {
+        const acc = getCurrentAccount();
+        if (acc && Array.isArray(acc.flashBets)) {
+          flashBets = acc.flashBets;
+          try { localStorage.setItem(STORAGE_FLASH_BETS, JSON.stringify(flashBets)); } catch (e) {}
+        }
+      }
+      let flashLastSync = 0;
       let slip = [];
       let slipMode = 'straight';
       const propCache = new Map();
@@ -1472,16 +1708,22 @@
       let syncInFlight = false;
       let isOfflineSim = false;
       let moyerState = null;
-      let triviaMode = 'ladder'; // 'ladder' | 'wordle'
+      let triviaMode = 'hol'; // 'hol' | 'ladder' | 'wordle'
       let wordleLeague = 'ALL'; // 'ALL' | 'NBA' | 'NFL' | 'MLB'
       let wordleState = null;
-
-      let jackpotFeed = [];
-      try { jackpotFeed = JSON.parse(localStorage.getItem(STORAGE_JACKPOTS) || '[]'); } catch (e) { jackpotFeed = []; }
-      let communityChat = [];
-      try { communityChat = JSON.parse(localStorage.getItem(STORAGE_CHAT) || '[]'); } catch (e) { communityChat = []; }
+      let holLeague = 'ALL'; // 'ALL' | 'NBA' | 'NFL' | 'MLB' | 'NHL'
+      let holState = null;
+      const STORAGE_HOL_BEST = 'fansim_fresh_hol_best_v1';
+      let holBest = 0;
+      try { holBest = Number(localStorage.getItem(STORAGE_HOL_BEST)) || 0; } catch (e) {}
+      let draftLeague = 'NBA'; // 'NBA' | 'NFL' | 'MLB' | 'NHL'
+      let draftState = null;
       let directMessages = [];
       try { directMessages = JSON.parse(localStorage.getItem(STORAGE_DMS) || '[]'); } catch (e) { directMessages = []; }
+      let communityChat = [];
+      try { communityChat = JSON.parse(localStorage.getItem(STORAGE_CHAT) || '[]'); } catch (e) { communityChat = []; }
+      let jackpotFeed = [];
+      try { jackpotFeed = JSON.parse(localStorage.getItem(STORAGE_JACKPOTS) || '[]'); } catch (e) { jackpotFeed = []; }
       let commChatMode = 'public'; // 'public' | 'dm'
       let activeDmUser = '';
       let communityMarkets = [];
@@ -1683,77 +1925,736 @@
       }
 
       function renderTriviaModeToggle() {
-        return `<div class="flex justify-center gap-2 mb-3">
+        return `<div class="flex justify-center gap-2 mb-3 flex-wrap">
+          <button type="button" class="pill-btn ${triviaMode === 'hol' ? 'active' : ''}" data-trivia-mode="hol">📈 Higher or Lower</button>
+          <button type="button" class="pill-btn ${triviaMode === 'draft' ? 'active' : ''}" data-trivia-mode="draft">🎰 Era Draft</button>
           <button type="button" class="pill-btn ${triviaMode === 'ladder' ? 'active' : ''}" data-trivia-mode="ladder">🧠 Trivia Ladder</button>
           <button type="button" class="pill-btn ${triviaMode === 'wordle' ? 'active' : ''}" data-trivia-mode="wordle">🔤 Sports Wordle</button>
         </div>`;
       }
 
-      function renderSportsWordle() {
-        if (!wordleState) startSportsWordle();
-        const st = wordleState;
-        const pool = WORDLE_PLAYERS.filter(p => wordleLeague === 'ALL' || p.league === wordleLeague);
-        const guessesLeft = Math.max(0, 6 - st.guesses.length);
+      const DRAFT_CONFIG = {
+        NBA: {
+          name: 'NBA',
+          games: 82,
+          slots: ['PG', 'SG', 'SF', 'PF', 'C'],
+          eras: ['1990s', '2000s', '2010s', '2020s'],
+          teams: ['LAL', 'BOS', 'CHI', 'MIA', 'GSW', 'SAS', 'PHI', 'DAL', 'PHX', 'NYK', 'DEN', 'MIL', 'HOU', 'DET', 'OKC', 'TOR', 'CLE', 'ORL'],
+          pool: {
+            'LAL|2000s': [
+              { n: 'Kobe Bryant', p: 'SG', r: 98 }, { n: 'Shaquille O\'Neal', p: 'C', r: 98 },
+              { n: 'Pau Gasol', p: 'PF', r: 91 }, { n: 'Derek Fisher', p: 'PG', r: 81 },
+              { n: 'Lamar Odom', p: 'PF', r: 86 }, { n: 'Andrew Bynum', p: 'C', r: 84 },
+              { n: 'Robert Horry', p: 'PF', r: 80 }, { n: 'Rick Fox', p: 'SF', r: 79 }
+            ],
+            'LAL|2020s': [
+              { n: 'LeBron James', p: 'SF', r: 96 }, { n: 'Anthony Davis', p: 'PF', r: 95 },
+              { n: 'Austin Reaves', p: 'SG', r: 83 }, { n: 'D\'Angelo Russell', p: 'PG', r: 82 },
+              { n: 'Rui Hachimura', p: 'PF', r: 80 }, { n: 'Rajon Rondo', p: 'PG', r: 81 },
+              { n: 'Dwight Howard', p: 'C', r: 82 }, { n: 'Alex Caruso', p: 'SG', r: 81 }
+            ],
+            'CHI|1990s': [
+              { n: 'Michael Jordan', p: 'SG', r: 99 }, { n: 'Scottie Pippen', p: 'SF', r: 95 },
+              { n: 'Dennis Rodman', p: 'PF', r: 89 }, { n: 'Toni Kukoc', p: 'PF', r: 85 },
+              { n: 'Ron Harper', p: 'PG', r: 82 }, { n: 'Steve Kerr', p: 'PG', r: 80 },
+              { n: 'Horace Grant', p: 'PF', r: 86 }, { n: 'Luc Longley', p: 'C', r: 78 }
+            ],
+            'GSW|2010s': [
+              { n: 'Stephen Curry', p: 'PG', r: 97 }, { n: 'Kevin Durant', p: 'SF', r: 97 },
+              { n: 'Klay Thompson', p: 'SG', r: 91 }, { n: 'Draymond Green', p: 'PF', r: 89 },
+              { n: 'Andre Iguodala', p: 'SF', r: 85 }, { n: 'Shaun Livingston', p: 'PG', r: 80 },
+              { n: 'Andrew Bogut', p: 'C', r: 82 }, { n: 'Harrison Barnes', p: 'SF', r: 81 }
+            ],
+            'MIA|2010s': [
+              { n: 'LeBron James', p: 'SF', r: 99 }, { n: 'Dwyane Wade', p: 'SG', r: 95 },
+              { n: 'Chris Bosh', p: 'PF', r: 90 }, { n: 'Ray Allen', p: 'SG', r: 84 },
+              { n: 'Mario Chalmers', p: 'PG', r: 79 }, { n: 'Udonis Haslem', p: 'PF', r: 78 },
+              { n: 'Shane Battier', p: 'SF', r: 80 }, { n: 'Goran Dragic', p: 'PG', r: 84 }
+            ],
+            'BOS|2000s': [
+              { n: 'Kevin Garnett', p: 'PF', r: 95 }, { n: 'Paul Pierce', p: 'SF', r: 93 },
+              { n: 'Ray Allen', p: 'SG', r: 91 }, { n: 'Rajon Rondo', p: 'PG', r: 87 },
+              { n: 'Kendrick Perkins', p: 'C', r: 80 }, { n: 'Antoine Walker', p: 'PF', r: 86 },
+              { n: 'Tony Allen', p: 'SG', r: 80 }, { n: 'James Posey', p: 'SF', r: 79 }
+            ],
+            'BOS|2020s': [
+              { n: 'Jayson Tatum', p: 'SF', r: 95 }, { n: 'Jaylen Brown', p: 'SG', r: 92 },
+              { n: 'Jrue Holiday', p: 'PG', r: 88 }, { n: 'Kristaps Porzingis', p: 'C', r: 88 },
+              { n: 'Derrick White', p: 'SG', r: 86 }, { n: 'Marcus Smart', p: 'PG', r: 84 },
+              { n: 'Al Horford', p: 'C', r: 83 }, { n: 'Robert Williams III', p: 'C', r: 83 }
+            ],
+            'PHI|2000s': [
+              { n: 'Allen Iverson', p: 'PG', r: 96 }, { n: 'Dikembe Mutombo', p: 'C', r: 89 },
+              { n: 'Andre Iguodala', p: 'SF', r: 86 }, { n: 'Kyle Korver', p: 'SG', r: 81 },
+              { n: 'Samuel Dalembert', p: 'C', r: 80 }, { n: 'Aaron McKie', p: 'SG', r: 81 }
+            ],
+            'PHI|2020s': [
+              { n: 'Joel Embiid', p: 'C', r: 97 }, { n: 'Tyrese Maxey', p: 'PG', r: 90 },
+              { n: 'Paul George', p: 'SF', r: 89 }, { n: 'James Harden', p: 'PG', r: 89 },
+              { n: 'Tobias Harris', p: 'PF', r: 83 }, { n: 'Ben Simmons', p: 'PG', r: 86 },
+              { n: 'Kelly Oubre Jr.', p: 'SF', r: 81 }, { n: 'Jared McCain', p: 'SG', r: 79 }
+            ],
+            'SAS|2000s': [
+              { n: 'Tim Duncan', p: 'PF', r: 97 }, { n: 'Tony Parker', p: 'PG', r: 91 },
+              { n: 'Manu Ginobili', p: 'SG', r: 90 }, { n: 'Bruce Bowen', p: 'SF', r: 82 },
+              { n: 'David Robinson', p: 'C', r: 90 }, { n: 'Robert Horry', p: 'PF', r: 80 }
+            ],
+            'DAL|2010s': [
+              { n: 'Dirk Nowitzki', p: 'PF', r: 96 }, { n: 'Jason Kidd', p: 'PG', r: 86 },
+              { n: 'Tyson Chandler', p: 'C', r: 84 }, { n: 'Jason Terry', p: 'SG', r: 85 },
+              { n: 'Shawn Marion', p: 'SF', r: 83 }, { n: 'J.J. Barea', p: 'PG', r: 79 }
+            ],
+            'DAL|2020s': [
+              { n: 'Luka Doncic', p: 'PG', r: 97 }, { n: 'Kyrie Irving', p: 'SG', r: 92 },
+              { n: 'Dereck Lively II', p: 'C', r: 82 }, { n: 'P.J. Washington', p: 'PF', r: 82 },
+              { n: 'Klay Thompson', p: 'SG', r: 83 }, { n: 'Jalen Brunson', p: 'PG', r: 84 }
+            ],
+            'DEN|2020s': [
+              { n: 'Nikola Jokic', p: 'C', r: 98 }, { n: 'Jamal Murray', p: 'PG', r: 89 },
+              { n: 'Aaron Gordon', p: 'PF', r: 86 }, { n: 'Michael Porter Jr.', p: 'SF', r: 85 },
+              { n: 'Kentavious Caldwell-Pope', p: 'SG', r: 82 }, { n: 'Christian Braun', p: 'SG', r: 80 }
+            ],
+            'MIL|2020s': [
+              { n: 'Giannis Antetokounmpo', p: 'PF', r: 98 }, { n: 'Damian Lillard', p: 'PG', r: 92 },
+              { n: 'Khris Middleton', p: 'SF', r: 86 }, { n: 'Jrue Holiday', p: 'PG', r: 87 },
+              { n: 'Brook Lopez', p: 'C', r: 85 }, { n: 'Bobby Portis', p: 'PF', r: 82 }
+            ],
+            'PHX|2000s': [
+              { n: 'Steve Nash', p: 'PG', r: 95 }, { n: 'Amar\'e Stoudemire', p: 'PF', r: 91 },
+              { n: 'Shawn Marion', p: 'SF', r: 89 }, { n: 'Joe Johnson', p: 'SG', r: 85 },
+              { n: 'Raja Bell', p: 'SG', r: 81 }, { n: 'Leandro Barbosa', p: 'PG', r: 82 }
+            ],
+            'NYK|1990s': [
+              { n: 'Patrick Ewing', p: 'C', r: 94 }, { n: 'Allan Houston', p: 'SG', r: 86 },
+              { n: 'John Starks', p: 'SG', r: 84 }, { n: 'Charles Oakley', p: 'PF', r: 85 },
+              { n: 'Latrell Sprewell', p: 'SF', r: 87 }, { n: 'Larry Johnson', p: 'PF', r: 84 }
+            ],
+            'HOU|1990s': [
+              { n: 'Hakeem Olajuwon', p: 'C', r: 97 }, { n: 'Clyde Drexler', p: 'SG', r: 91 },
+              { n: 'Robert Horry', p: 'PF', r: 81 }, { n: 'Kenny Smith', p: 'PG', r: 81 },
+              { n: 'Vernon Maxwell', p: 'SG', r: 80 }, { n: 'Sam Cassell', p: 'PG', r: 80 }
+            ],
+            'DET|2000s': [
+              { n: 'Chauncey Billups', p: 'PG', r: 90 }, { n: 'Richard Hamilton', p: 'SG', r: 88 },
+              { n: 'Tayshaun Prince', p: 'SF', r: 84 }, { n: 'Rasheed Wallace', p: 'PF', r: 89 },
+              { n: 'Ben Wallace', p: 'C', r: 90 }, { n: 'Antonio McDyess', p: 'PF', r: 80 }
+            ],
+            'OKC|2010s': [
+              { n: 'Kevin Durant', p: 'SF', r: 97 }, { n: 'Russell Westbrook', p: 'PG', r: 95 },
+              { n: 'James Harden', p: 'SG', r: 88 }, { n: 'Serge Ibaka', p: 'PF', r: 86 },
+              { n: 'Steven Adams', p: 'C', r: 82 }, { n: 'Paul George', p: 'SF', r: 92 }
+            ],
+            'TOR|2010s': [
+              { n: 'Kawhi Leonard', p: 'SF', r: 97 }, { n: 'Kyle Lowry', p: 'PG', r: 89 },
+              { n: 'DeMar DeRozan', p: 'SG', r: 89 }, { n: 'Pascal Siakam', p: 'PF', r: 87 },
+              { n: 'Fred VanVleet', p: 'PG', r: 82 }, { n: 'Marc Gasol', p: 'C', r: 85 }
+            ],
+            'CLE|2010s': [
+              { n: 'LeBron James', p: 'SF', r: 99 }, { n: 'Kyrie Irving', p: 'PG', r: 93 },
+              { n: 'Kevin Love', p: 'PF', r: 89 }, { n: 'J.R. Smith', p: 'SG', r: 81 },
+              { n: 'Tristan Thompson', p: 'C', r: 82 }, { n: 'Iman Shumpert', p: 'SG', r: 78 }
+            ],
+            'ORL|2000s': [
+              { n: 'Dwight Howard', p: 'C', r: 95 }, { n: 'Rashard Lewis', p: 'PF', r: 86 },
+              { n: 'Hedo Turkoglu', p: 'SF', r: 86 }, { n: 'Jameer Nelson', p: 'PG', r: 85 },
+              { n: 'Vince Carter', p: 'SG', r: 84 }, { n: 'Courtney Lee', p: 'SG', r: 79 }
+            ]
+          },
+          fallback: []
+        },
+        NFL: {
+          name: 'NFL (Offense)',
+          games: 17,
+          slots: ['QB', 'RB', 'WR1', 'WR2', 'TE'],
+          eras: ['1990s', '2000s', '2010s', '2020s'],
+          teams: ['PHI', 'KC', 'NE', 'DAL', 'SF', 'GB', 'PIT', 'BUF', 'BAL', 'NO', 'MIN', 'CIN', 'IND', 'SEA', 'DEN', 'DET', 'MIA'],
+          pool: {
+            'PHI|2020s': [
+              { n: 'Jalen Hurts', p: 'QB', r: 92 }, { n: 'Saquon Barkley', p: 'RB', r: 96 },
+              { n: 'A.J. Brown', p: 'WR', r: 95 }, { n: 'DeVonta Smith', p: 'WR', r: 90 },
+              { n: 'Dallas Goedert', p: 'TE', r: 86 }, { n: 'Miles Sanders', p: 'RB', r: 82 }
+            ],
+            'KC|2020s': [
+              { n: 'Patrick Mahomes', p: 'QB', r: 99 }, { n: 'Travis Kelce', p: 'TE', r: 97 },
+              { n: 'Tyreek Hill', p: 'WR', r: 95 }, { n: 'Isiah Pacheco', p: 'RB', r: 86 },
+              { n: 'Rashee Rice', p: 'WR', r: 85 }, { n: 'Xavier Worthy', p: 'WR', r: 82 }
+            ],
+            'NE|2000s': [
+              { n: 'Tom Brady', p: 'QB', r: 98 }, { n: 'Randy Moss', p: 'WR', r: 98 },
+              { n: 'Wes Welker', p: 'WR', r: 90 }, { n: 'Corey Dillon', p: 'RB', r: 88 },
+              { n: 'Troy Brown', p: 'WR', r: 84 }, { n: 'Kevin Faulk', p: 'RB', r: 82 }
+            ],
+            'NE|2010s': [
+              { n: 'Tom Brady', p: 'QB', r: 99 }, { n: 'Rob Gronkowski', p: 'TE', r: 98 },
+              { n: 'Julian Edelman', p: 'WR', r: 89 }, { n: 'James White', p: 'RB', r: 84 },
+              { n: 'LeGarrette Blount', p: 'RB', r: 84 }, { n: 'Brandin Cooks', p: 'WR', r: 85 }
+            ],
+            'DAL|1990s': [
+              { n: 'Troy Aikman', p: 'QB', r: 92 }, { n: 'Emmitt Smith', p: 'RB', r: 98 },
+              { n: 'Michael Irvin', p: 'WR', r: 95 }, { n: 'Jay Novacek', p: 'TE', r: 87 },
+              { n: 'Alvin Harper', p: 'WR', r: 82 }, { n: 'Daryl Johnston', p: 'RB', r: 84 }
+            ],
+            'SF|1990s': [
+              { n: 'Steve Young', p: 'QB', r: 96 }, { n: 'Jerry Rice', p: 'WR', r: 99 },
+              { n: 'Terrell Owens', p: 'WR', r: 93 }, { n: 'Garrison Hearst', p: 'RB', r: 86 },
+              { n: 'Brent Jones', p: 'TE', r: 85 }, { n: 'Ricky Watters', p: 'RB', r: 88 }
+            ],
+            'GB|2010s': [
+              { n: 'Aaron Rodgers', p: 'QB', r: 98 }, { n: 'Davante Adams', p: 'WR', r: 95 },
+              { n: 'Jordy Nelson', p: 'WR', r: 91 }, { n: 'Aaron Jones', p: 'RB', r: 87 },
+              { n: 'Randall Cobb', p: 'WR', r: 86 }, { n: 'Eddie Lacy', p: 'RB', r: 83 }
+            ],
+            'PIT|2010s': [
+              { n: 'Ben Roethlisberger', p: 'QB', r: 92 }, { n: 'Antonio Brown', p: 'WR', r: 97 },
+              { n: 'Le\'Veon Bell', p: 'RB', r: 95 }, { n: 'JuJu Smith-Schuster', p: 'WR', r: 85 },
+              { n: 'Heath Miller', p: 'TE', r: 85 }, { n: 'Martavis Bryant', p: 'WR', r: 82 }
+            ],
+            'BUF|2020s': [
+              { n: 'Josh Allen', p: 'QB', r: 96 }, { n: 'Stefon Diggs', p: 'WR', r: 93 },
+              { n: 'James Cook', p: 'RB', r: 86 }, { n: 'Dalton Kincaid', p: 'TE', r: 85 },
+              { n: 'Khalil Shakir', p: 'WR', r: 83 }, { n: 'Gabe Davis', p: 'WR', r: 81 }
+            ],
+            'BAL|2020s': [
+              { n: 'Lamar Jackson', p: 'QB', r: 97 }, { n: 'Derrick Henry', p: 'RB', r: 95 },
+              { n: 'Mark Andrews', p: 'TE', r: 90 }, { n: 'Zay Flowers', p: 'WR', r: 86 },
+              { n: 'Rashod Bateman', p: 'WR', r: 81 }, { n: 'J.K. Dobbins', p: 'RB', r: 83 }
+            ],
+            'NO|2010s': [
+              { n: 'Drew Brees', p: 'QB', r: 97 }, { n: 'Michael Thomas', p: 'WR', r: 94 },
+              { n: 'Alvin Kamara', p: 'RB', r: 92 }, { n: 'Jimmy Graham', p: 'TE', r: 92 },
+              { n: 'Marques Colston', p: 'WR', r: 88 }, { n: 'Mark Ingram', p: 'RB', r: 86 }
+            ],
+            'MIN|2020s': [
+              { n: 'Justin Jefferson', p: 'WR', r: 98 }, { n: 'Jordan Addison', p: 'WR', r: 85 },
+              { n: 'T.J. Hockenson', p: 'TE', r: 89 }, { n: 'Aaron Jones', p: 'RB', r: 86 },
+              { n: 'Kirk Cousins', p: 'QB', r: 86 }, { n: 'Dalvin Cook', p: 'RB', r: 88 }
+            ],
+            'CIN|2020s': [
+              { n: 'Joe Burrow', p: 'QB', r: 95 }, { n: 'Ja\'Marr Chase', p: 'WR', r: 96 },
+              { n: 'Tee Higgins', p: 'WR', r: 89 }, { n: 'Joe Mixon', p: 'RB', r: 87 },
+              { n: 'Tyler Boyd', p: 'WR', r: 82 }, { n: 'Mike Gesicki', p: 'TE', r: 80 }
+            ],
+            'IND|2000s': [
+              { n: 'Peyton Manning', p: 'QB', r: 99 }, { n: 'Marvin Harrison', p: 'WR', r: 96 },
+              { n: 'Reggie Wayne', p: 'WR', r: 92 }, { n: 'Edgerrin James', p: 'RB', r: 93 },
+              { n: 'Dallas Clark', p: 'TE', r: 88 }, { n: 'Joseph Addai', p: 'RB', r: 83 }
+            ],
+            'SEA|2010s': [
+              { n: 'Russell Wilson', p: 'QB', r: 93 }, { n: 'Marshawn Lynch', p: 'RB', r: 94 },
+              { n: 'Doug Baldwin', p: 'WR', r: 88 }, { n: 'Tyler Lockett', p: 'WR', r: 87 },
+              { n: 'Jimmy Graham', p: 'TE', r: 86 }, { n: 'Golden Tate', p: 'WR', r: 83 }
+            ],
+            'DEN|2010s': [
+              { n: 'Peyton Manning', p: 'QB', r: 97 }, { n: 'Demaryius Thomas', p: 'WR', r: 92 },
+              { n: 'Emmanuel Sanders', p: 'WR', r: 88 }, { n: 'Wes Welker', p: 'WR', r: 85 },
+              { n: 'Julius Thomas', p: 'TE', r: 87 }, { n: 'C.J. Anderson', p: 'RB', r: 83 }
+            ],
+            'DET|2020s': [
+              { n: 'Jared Goff', p: 'QB', r: 89 }, { n: 'Amon-Ra St. Brown', p: 'WR', r: 94 },
+              { n: 'Jahmyr Gibbs', p: 'RB', r: 92 }, { n: 'David Montgomery', p: 'RB', r: 87 },
+              { n: 'Sam LaPorta', p: 'TE', r: 90 }, { n: 'Jameson Williams', p: 'WR', r: 84 }
+            ],
+            'MIA|2020s': [
+              { n: 'Tua Tagovailoa', p: 'QB', r: 88 }, { n: 'Tyreek Hill', p: 'WR', r: 97 },
+              { n: 'Jaylen Waddle', p: 'WR', r: 90 }, { n: 'Raheem Mostert', p: 'RB', r: 85 },
+              { n: 'De\'Von Achane', p: 'RB', r: 88 }, { n: 'Jonnu Smith', p: 'TE', r: 82 }
+            ]
+          },
+          fallback: []
+        },
+        MLB: {
+          name: 'MLB (All 10 Positions)',
+          games: 162,
+          slots: ['SP', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'],
+          eras: ['1990s', '2000s', '2010s', '2020s'],
+          teams: ['NYY', 'PHI', 'LAD', 'BOS', 'ATL', 'HOU', 'SF', 'SEA', 'CHC', 'STL', 'SD', 'TEX'],
+          pool: {
+            'NYY|1990s': [
+              { n: 'Andy Pettitte', p: 'SP', r: 90 }, { n: 'Jorge Posada', p: 'C', r: 89 },
+              { n: 'Tino Martinez', p: '1B', r: 87 }, { n: 'Chuck Knoblauch', p: '2B', r: 85 },
+              { n: 'Scott Brosius', p: '3B', r: 83 }, { n: 'Derek Jeter', p: 'SS', r: 95 },
+              { n: 'Bernie Williams', p: 'CF', r: 92 }, { n: 'Paul O\'Neill', p: 'RF', r: 88 },
+              { n: 'Chili Davis', p: 'DH', r: 83 }, { n: 'David Cone', p: 'SP', r: 89 }
+            ],
+            'NYY|2020s': [
+              { n: 'Gerrit Cole', p: 'SP', r: 94 }, { n: 'Jose Trevino', p: 'C', r: 82 },
+              { n: 'Anthony Rizzo', p: '1B', r: 83 }, { n: 'Gleyber Torres', p: '2B', r: 84 },
+              { n: 'Jazz Chisholm Jr.', p: '3B', r: 85 }, { n: 'Anthony Volpe', p: 'SS', r: 82 },
+              { n: 'Juan Soto', p: 'RF', r: 96 }, { n: 'Aaron Judge', p: 'CF', r: 98 },
+              { n: 'Giancarlo Stanton', p: 'DH', r: 86 }, { n: 'Alex Verdugo', p: 'LF', r: 81 }
+            ],
+            'PHI|2000s': [
+              { n: 'Cole Hamels', p: 'SP', r: 92 }, { n: 'Carlos Ruiz', p: 'C', r: 86 },
+              { n: 'Ryan Howard', p: '1B', r: 92 }, { n: 'Chase Utley', p: '2B', r: 94 },
+              { n: 'Pedro Feliz', p: '3B', r: 80 }, { n: 'Jimmy Rollins', p: 'SS', r: 91 },
+              { n: 'Pat Burrell', p: 'LF', r: 85 }, { n: 'Shane Victorino', p: 'CF', r: 87 },
+              { n: 'Jayson Werth', p: 'RF', r: 86 }, { n: 'Jim Thome', p: '1B', r: 93 }
+            ],
+            'PHI|2020s': [
+              { n: 'Zack Wheeler', p: 'SP', r: 95 }, { n: 'J.T. Realmuto', p: 'C', r: 89 },
+              { n: 'Bryce Harper', p: '1B', r: 96 }, { n: 'Bryson Stott', p: '2B', r: 83 },
+              { n: 'Alec Bohm', p: '3B', r: 85 }, { n: 'Trea Turner', p: 'SS', r: 91 },
+              { n: 'Brandon Marsh', p: 'LF', r: 82 }, { n: 'Johan Rojas', p: 'CF', r: 79 },
+              { n: 'Nick Castellanos', p: 'RF', r: 84 }, { n: 'Kyle Schwarber', p: 'DH', r: 88 }
+            ],
+            'LAD|2020s': [
+              { n: 'Clayton Kershaw', p: 'SP', r: 92 }, { n: 'Will Smith', p: 'C', r: 88 },
+              { n: 'Freddie Freeman', p: '1B', r: 94 }, { n: 'Gavin Lux', p: '2B', r: 80 },
+              { n: 'Max Muncy', p: '3B', r: 85 }, { n: 'Mookie Betts', p: 'SS', r: 96 },
+              { n: 'Teoscar Hernandez', p: 'LF', r: 87 }, { n: 'Tommy Edman', p: 'CF', r: 83 },
+              { n: 'Shohei Ohtani', p: 'DH', r: 99 }, { n: 'Yoshinobu Yamamoto', p: 'SP', r: 89 }
+            ],
+            'BOS|2000s': [
+              { n: 'Pedro Martinez', p: 'SP', r: 98 }, { n: 'Jason Varitek', p: 'C', r: 86 },
+              { n: 'Kevin Youkilis', p: '1B', r: 89 }, { n: 'Dustin Pedroia', p: '2B', r: 91 },
+              { n: 'Mike Lowell', p: '3B', r: 86 }, { n: 'Nomar Garciaparra', p: 'SS', r: 93 },
+              { n: 'Manny Ramirez', p: 'LF', r: 95 }, { n: 'Johnny Damon', p: 'CF', r: 87 },
+              { n: 'Trot Nixon', p: 'RF', r: 84 }, { n: 'David Ortiz', p: 'DH', r: 95 }
+            ],
+            'ATL|2020s': [
+              { n: 'Spencer Strider', p: 'SP', r: 92 }, { n: 'Sean Murphy', p: 'C', r: 86 },
+              { n: 'Matt Olson', p: '1B', r: 91 }, { n: 'Ozzie Albies', p: '2B', r: 88 },
+              { n: 'Austin Riley', p: '3B', r: 90 }, { n: 'Dansby Swanson', p: 'SS', r: 86 },
+              { n: 'Michael Harris II', p: 'CF', r: 86 }, { n: 'Ronald Acuna Jr.', p: 'RF', r: 96 },
+              { n: 'Marcell Ozuna', p: 'DH', r: 89 }, { n: 'Chris Sale', p: 'SP', r: 93 }
+            ],
+            'HOU|2020s': [
+              { n: 'Justin Verlander', p: 'SP', r: 91 }, { n: 'Martin Maldonado', p: 'C', r: 78 },
+              { n: 'Yuli Gurriel', p: '1B', r: 84 }, { n: 'Jose Altuve', p: '2B', r: 91 },
+              { n: 'Alex Bregman', p: '3B', r: 89 }, { n: 'Jeremy Pena', p: 'SS', r: 84 },
+              { n: 'Yordan Alvarez', p: 'DH', r: 94 }, { n: 'Chas McCormick', p: 'CF', r: 82 },
+              { n: 'Kyle Tucker', p: 'RF', r: 93 }, { n: 'Framber Valdez', p: 'SP', r: 89 }
+            ],
+            'SF|2000s': [
+              { n: 'Jason Schmidt', p: 'SP', r: 88 }, { n: 'Benito Santiago', p: 'C', r: 84 },
+              { n: 'J.T. Snow', p: '1B', r: 83 }, { n: 'Jeff Kent', p: '2B', r: 91 },
+              { n: 'Rich Aurilia', p: 'SS', r: 85 }, { n: 'Barry Bonds', p: 'LF', r: 99 },
+              { n: 'Marquis Grissom', p: 'CF', r: 82 }, { n: 'Moises Alou', p: 'RF', r: 85 }
+            ],
+            'SEA|1990s': [
+              { n: 'Randy Johnson', p: 'SP', r: 98 }, { n: 'Dan Wilson', p: 'C', r: 82 },
+              { n: 'Tino Martinez', p: '1B', r: 86 }, { n: 'Joey Cora', p: '2B', r: 82 },
+              { n: 'Alex Rodriguez', p: 'SS', r: 96 }, { n: 'Ken Griffey Jr.', p: 'CF', r: 98 },
+              { n: 'Jay Buhner', p: 'RF', r: 88 }, { n: 'Edgar Martinez', p: 'DH', r: 94 }
+            ],
+            'CHC|2010s': [
+              { n: 'Jake Arrieta', p: 'SP', r: 94 }, { n: 'Willson Contreras', p: 'C', r: 86 },
+              { n: 'Anthony Rizzo', p: '1B', r: 91 }, { n: 'Ben Zobrist', p: '2B', r: 86 },
+              { n: 'Kris Bryant', p: '3B', r: 93 }, { n: 'Javier Baez', p: 'SS', r: 89 },
+              { n: 'Kyle Schwarber', p: 'LF', r: 83 }, { n: 'Dexter Fowler', p: 'CF', r: 84 },
+              { n: 'Jason Heyward', p: 'RF', r: 82 }
+            ],
+            'STL|2000s': [
+              { n: 'Chris Carpenter', p: 'SP', r: 92 }, { n: 'Yadier Molina', p: 'C', r: 90 },
+              { n: 'Albert Pujols', p: '1B', r: 99 }, { n: 'Scott Rolen', p: '3B', r: 91 },
+              { n: 'David Eckstein', p: 'SS', r: 82 }, { n: 'Jim Edmonds', p: 'CF', r: 91 },
+              { n: 'Larry Walker', p: 'RF', r: 88 }
+            ],
+            'SD|2020s': [
+              { n: 'Dylan Cease', p: 'SP', r: 89 }, { n: 'Fernando Tatis Jr.', p: 'RF', r: 93 },
+              { n: 'Manny Machado', p: '3B', r: 92 }, { n: 'Xander Bogaerts', p: 'SS', r: 84 },
+              { n: 'Jake Cronenworth', p: '1B', r: 83 }, { n: 'Luis Arraez', p: '2B', r: 86 },
+              { n: 'Jackson Merrill', p: 'CF', r: 88 }, { n: 'Jurickson Profar', p: 'LF', r: 85 }
+            ],
+            'TEX|2020s': [
+              { n: 'Nathan Eovaldi', p: 'SP', r: 88 }, { n: 'Jonah Heim', p: 'C', r: 84 },
+              { n: 'Nathaniel Lowe', p: '1B', r: 84 }, { n: 'Marcus Semien', p: '2B', r: 90 },
+              { n: 'Josh Jung', p: '3B', r: 84 }, { n: 'Corey Seager', p: 'SS', r: 95 },
+              { n: 'Evan Carter', p: 'LF', r: 82 }, { n: 'Adolis Garcia', p: 'RF', r: 89 },
+              { n: 'Mitch Garver', p: 'DH', r: 82 }
+            ]
+          },
+          fallback: []
+        },
+        NHL: {
+          name: 'NHL',
+          games: 82,
+          slots: ['LW', 'C', 'RW', 'D', 'G'],
+          eras: ['1990s', '2000s', '2010s', '2020s'],
+          teams: ['PIT', 'EDM', 'DET', 'PHI', 'WSH', 'COL', 'CHI', 'BOS', 'NYR', 'TBL', 'FLA', 'TOR', 'VGK', 'NJD'],
+          pool: {
+            'PIT|2010s': [
+              { n: 'Sidney Crosby', p: 'C', r: 98 }, { n: 'Evgeni Malkin', p: 'C', r: 94 },
+              { n: 'Kris Letang', p: 'D', r: 90 }, { n: 'Marc-Andre Fleury', p: 'G', r: 91 },
+              { n: 'Phil Kessel', p: 'RW', r: 89 }, { n: 'Jake Guentzel', p: 'LW', r: 87 },
+              { n: 'Patric Hornqvist', p: 'RW', r: 84 }, { n: 'Matt Murray', p: 'G', r: 86 }
+            ],
+            'EDM|2020s': [
+              { n: 'Connor McDavid', p: 'C', r: 99 }, { n: 'Leon Draisaitl', p: 'LW', r: 96 },
+              { n: 'Evan Bouchard', p: 'D', r: 89 }, { n: 'Zach Hyman', p: 'RW', r: 88 },
+              { n: 'Ryan Nugent-Hopkins', p: 'C', r: 87 }, { n: 'Darnell Nurse', p: 'D', r: 84 },
+              { n: 'Stuart Skinner', p: 'G', r: 84 }
+            ],
+            'DET|1990s': [
+              { n: 'Steve Yzerman', p: 'C', r: 96 }, { n: 'Sergei Fedorov', p: 'C', r: 95 },
+              { n: 'Nicklas Lidstrom', p: 'D', r: 97 }, { n: 'Brendan Shanahan', p: 'LW', r: 91 },
+              { n: 'Chris Osgood', p: 'G', r: 88 }, { n: 'Vladimir Konstantinov', p: 'D', r: 89 }
+            ],
+            'PHI|2010s': [
+              { n: 'Claude Giroux', p: 'C', r: 92 }, { n: 'Jakub Voracek', p: 'RW', r: 88 },
+              { n: 'Wayne Simmonds', p: 'RW', r: 85 }, { n: 'Sean Couturier', p: 'C', r: 86 },
+              { n: 'Shayne Gostisbehere', p: 'D', r: 84 }, { n: 'Steve Mason', p: 'G', r: 83 }
+            ],
+            'WSH|2010s': [
+              { n: 'Alex Ovechkin', p: 'LW', r: 97 }, { n: 'Nicklas Backstrom', p: 'C', r: 91 },
+              { n: 'John Carlson', p: 'D', r: 90 }, { n: 'Braden Holtby', p: 'G', r: 91 },
+              { n: 'Evgeny Kuznetsov', p: 'C', r: 87 }, { n: 'T.J. Oshie', p: 'RW', r: 86 }
+            ],
+            'COL|2020s': [
+              { n: 'Nathan MacKinnon', p: 'C', r: 97 }, { n: 'Cale Makar', p: 'D', r: 96 },
+              { n: 'Mikko Rantanen', p: 'RW', r: 93 }, { n: 'Gabriel Landeskog', p: 'LW', r: 88 },
+              { n: 'Devon Toews', p: 'D', r: 87 }, { n: 'Darcy Kuemper', p: 'G', r: 85 }
+            ],
+            'CHI|2010s': [
+              { n: 'Patrick Kane', p: 'RW', r: 96 }, { n: 'Jonathan Toews', p: 'C', r: 93 },
+              { n: 'Duncan Keith', p: 'D', r: 93 }, { n: 'Corey Crawford', p: 'G', r: 90 },
+              { n: 'Marian Hossa', p: 'RW', r: 90 }, { n: 'Brent Seabrook', p: 'D', r: 87 }
+            ],
+            'BOS|2010s': [
+              { n: 'Patrice Bergeron', p: 'C', r: 94 }, { n: 'Brad Marchand', p: 'LW', r: 91 },
+              { n: 'Zdeno Chara', p: 'D', r: 92 }, { n: 'Tuukka Rask', p: 'G', r: 92 },
+              { n: 'David Pastrnak', p: 'RW', r: 91 }, { n: 'David Krejci', p: 'C', r: 87 }
+            ],
+            'NYR|1990s': [
+              { n: 'Mark Messier', p: 'C', r: 95 }, { n: 'Brian Leetch', p: 'D', r: 94 },
+              { n: 'Mike Richter', p: 'G', r: 91 }, { n: 'Adam Graves', p: 'LW', r: 86 },
+              { n: 'Sergei Zubov', p: 'D', r: 88 }
+            ],
+            'TBL|2020s': [
+              { n: 'Nikita Kucherov', p: 'RW', r: 97 }, { n: 'Steven Stamkos', p: 'C', r: 92 },
+              { n: 'Victor Hedman', p: 'D', r: 94 }, { n: 'Andrei Vasilevskiy', p: 'G', r: 95 },
+              { n: 'Brayden Point', p: 'C', r: 92 }, { n: 'Mikhail Sergachev', p: 'D', r: 86 }
+            ],
+            'FLA|2020s': [
+              { n: 'Aleksander Barkov', p: 'C', r: 95 }, { n: 'Matthew Tkachuk', p: 'LW', r: 94 },
+              { n: 'Sam Reinhart', p: 'RW', r: 92 }, { n: 'Gustav Forsling', p: 'D', r: 88 },
+              { n: 'Sergei Bobrovsky', p: 'G', r: 92 }, { n: 'Carter Verhaeghe', p: 'LW', r: 88 }
+            ],
+            'TOR|2020s': [
+              { n: 'Auston Matthews', p: 'C', r: 96 }, { n: 'Mitch Marner', p: 'RW', r: 92 },
+              { n: 'William Nylander', p: 'RW', r: 91 }, { n: 'John Tavares', p: 'C', r: 88 },
+              { n: 'Morgan Rielly', p: 'D', r: 86 }, { n: 'Joseph Woll', p: 'G', r: 84 }
+            ],
+            'VGK|2020s': [
+              { n: 'Jack Eichel', p: 'C', r: 93 }, { n: 'Mark Stone', p: 'RW', r: 91 },
+              { n: 'Jonathan Marchessault', p: 'RW', r: 88 }, { n: 'Alex Pietrangelo', p: 'D', r: 89 },
+              { n: 'Shea Theodore', p: 'D', r: 87 }, { n: 'Adin Hill', p: 'G', r: 86 }
+            ],
+            'NJD|2000s': [
+              { n: 'Martin Brodeur', p: 'G', r: 97 }, { n: 'Scott Stevens', p: 'D', r: 94 },
+              { n: 'Scott Niedermayer', p: 'D', r: 95 }, { n: 'Patrik Elias', p: 'LW', r: 91 },
+              { n: 'Jason Arnott', p: 'C', r: 87 }, { n: 'Petr Sykora', p: 'RW', r: 85 }
+            ]
+          },
+          fallback: []
+        }
+      };
 
-        const rows = st.guesses.map(g => {
-          const lgOk = g.league === st.target.league;
-          const tmOk = g.team === st.target.team;
-          const posOk = g.pos === st.target.pos;
-          const numOk = g.num === st.target.num;
-          const numDiff = Math.abs(g.num - st.target.num);
-          const numArrow = numOk ? '✓' : (g.num < st.target.num ? '↑' : '↓');
-          const cell = (val, state) => `<div class="px-2 py-2 rounded-lg text-center text-xs font-black border ${state === 'ok' ? 'bg-emerald-900/60 border-emerald-400 text-emerald-200' : state === 'near' ? 'bg-amber-900/50 border-amber-400 text-amber-200' : 'bg-slate-900 border-slate-700 text-slate-300'}">${esc(val)}</div>`;
-          return `<div class="grid grid-cols-5 gap-1.5 items-center">
-            <div class="px-2 py-2 rounded-lg bg-slate-950 border ${g.name === st.target.name ? 'border-emerald-400 text-emerald-300' : 'border-slate-800 text-white'} text-[11px] font-black truncate">${esc(g.name)}</div>
-            ${cell(g.league, lgOk ? 'ok' : 'no')}
-            ${cell(g.team, tmOk ? 'ok' : 'no')}
-            ${cell(g.pos, posOk ? 'ok' : 'no')}
-            ${cell(`#${g.num} ${numArrow}`, numOk ? 'ok' : numDiff <= 5 ? 'near' : 'no')}
-          </div>`;
-        }).join('');
+      function startDraftGame() {
+        const cfg = DRAFT_CONFIG[draftLeague] || DRAFT_CONFIG.NBA;
+        draftState = {
+          league: draftLeague,
+          roster: cfg.slots.map(s => ({ slot: s, player: null })),
+          spinning: false,
+          spinTeam: '',
+          spinEra: '',
+          lastSpinKey: '',
+          options: [],
+          simResult: null
+        };
+      }
+
+      function renderDraftGame() {
+        if (!draftState || draftState.league !== draftLeague) startDraftGame();
+        const cfg = DRAFT_CONFIG[draftLeague];
+        const st = draftState;
+        const filled = st.roster.filter(r => r.player).length;
+        const complete = filled >= cfg.slots.length;
+        const avgOvr = filled ? Math.round(st.roster.filter(r => r.player).reduce((s, r) => s + r.player.r, 0) / filled) : 0;
 
         return `
           ${renderTriviaModeToggle()}
-          <div class="panel max-w-2xl mx-auto space-y-3">
-            <div class="flex items-center justify-between flex-wrap gap-2 pb-2.5 border-b border-slate-800">
+          <div class="panel max-w-3xl mx-auto space-y-4">
+            <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800">
+              <div>
+                <div class="font-black text-lg">🎰 Era &amp; Team Draft (${esc(cfg.name)})</div>
+                <div class="text-xs text-slate-400">Spin the wheel for a Team + Era, pick a legend for your roster, then simulate your ${cfg.games}-game season!</div>
+              </div>
+              <button id="draftResetBtn" type="button" class="ghost-btn !text-amber-300">🔄 New Draft</button>
+            </div>
+
+            <div class="flex gap-1.5 flex-wrap">
+              ${['NBA', 'NFL', 'MLB', 'NHL'].map(lg => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[11px] ${draftLeague === lg ? 'active' : ''}" data-draft-league="${lg}">${lg === 'NFL' ? 'NFL (Offense)' : lg}</button>`).join('')}
+            </div>
+
+            <!-- ROSTER SLOTS -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              ${st.roster.map(r => `
+                <div class="bg-slate-950/85 border ${r.player ? 'border-emerald-500/60' : 'border-slate-800'} rounded-xl p-2.5 text-center">
+                  <div class="text-[10px] font-black text-cyan-300 uppercase">${esc(r.slot)}</div>
+                  ${r.player ? `
+                    <div class="font-black text-xs text-white mt-1 truncate">${esc(r.player.n)}</div>
+                    <div class="text-[10px] font-bold text-slate-400">${esc(r.player.p)}</div>
+                  ` : `<div class="text-[11px] text-slate-500 mt-1">Empty</div>`}
+                </div>`).join('')}
+            </div>
+
+            ${!complete ? `
+              <!-- WHEEL AREA -->
+              <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 text-center space-y-3">
+                <div class="flex items-center justify-center gap-3 flex-wrap">
+                  <div class="px-5 py-3 rounded-xl bg-slate-900 border-2 border-cyan-400/60 font-black text-xl text-cyan-300 min-w-[110px]">
+                    ${st.spinTeam || '???'}
+                  </div>
+                  <div class="text-slate-500 font-black">•</div>
+                  <div class="px-5 py-3 rounded-xl bg-slate-900 border-2 border-amber-400/60 font-black text-xl text-amber-300 min-w-[110px]">
+                    ${st.spinEra || '????'}
+                  </div>
+                </div>
+                <button id="draftSpinBtn" type="button" class="primary-btn !px-8 !py-2.5" ${st.spinning ? 'disabled' : ''}>
+                  ${st.spinning ? '🎰 Spinning...' : '🎰 Spin Team & Era'}
+                </button>
+              </div>
+
+              ${st.options.length ? `
+                <div class="space-y-2">
+                  <div class="text-xs font-black text-emerald-300 text-center">Pick 1 player to fill their actual position:</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${st.options.map((p, idx) => `
+                      <button type="button" class="odds-btn !flex-row !justify-between !px-3.5 !py-2.5 !text-xs font-bold" data-draft-pick="${idx}">
+                        <span class="text-white font-black">${esc(p.n)}</span>
+                        <span class="tag tag-cyan">${esc(p.p)}</span>
+                      </button>`).join('')}
+                  </div>
+                </div>` : ''}
+            ` : `
+              <!-- SIMULATION RESULT -->
+              <div class="bg-slate-950/90 border border-emerald-400/70 rounded-2xl p-5 text-center space-y-2">
+                ${st.simResult ? `
+                  <div class="text-xs font-black text-amber-300 uppercase tracking-wider">Simulated ${cfg.games}-Game Season (Era Peak Stats)</div>
+                  <div class="text-4xl font-black text-emerald-400 tabular">${st.simResult.wins} – ${st.simResult.losses}</div>
+                  <div class="text-sm font-black text-white">${esc(st.simResult.grade)}</div>
+                ` : `
+                  <div class="text-sm font-black text-white">Roster Complete!</div>
+                  <button id="draftSimBtn" type="button" class="primary-btn !px-8 !py-2.5">🏆 Simulate ${cfg.games}-Game Season</button>
+                `}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      const HOL_PLAYERS = [
+        // NBA — Career Points
+        { name: 'LeBron James', lg: 'NBA', stat: 'Career Points', val: 40474, team: 'LAL' },
+        { name: 'Kareem Abdul-Jabbar', lg: 'NBA', stat: 'Career Points', val: 38387, team: 'LAL' },
+        { name: 'Karl Malone', lg: 'NBA', stat: 'Career Points', val: 36928, team: 'UTA' },
+        { name: 'Kobe Bryant', lg: 'NBA', stat: 'Career Points', val: 33643, team: 'LAL' },
+        { name: 'Michael Jordan', lg: 'NBA', stat: 'Career Points', val: 32292, team: 'CHI' },
+        { name: 'Dirk Nowitzki', lg: 'NBA', stat: 'Career Points', val: 31560, team: 'DAL' },
+        { name: 'Wilt Chamberlain', lg: 'NBA', stat: 'Career Points', val: 31419, team: 'PHI' },
+        { name: 'Kevin Durant', lg: 'NBA', stat: 'Career Points', val: 29492, team: 'PHX' },
+        { name: 'Shaquille O\'Neal', lg: 'NBA', stat: 'Career Points', val: 28596, team: 'LAL' },
+        { name: 'Carmelo Anthony', lg: 'NBA', stat: 'Career Points', val: 28289, team: 'NYK' },
+        { name: 'James Harden', lg: 'NBA', stat: 'Career Points', val: 26486, team: 'LAC' },
+        { name: 'Tim Duncan', lg: 'NBA', stat: 'Career Points', val: 26496, team: 'SAS' },
+        { name: 'Hakeem Olajuwon', lg: 'NBA', stat: 'Career Points', val: 26946, team: 'HOU' },
+        { name: 'Russell Westbrook', lg: 'NBA', stat: 'Career Points', val: 25573, team: 'DEN' },
+        { name: 'Stephen Curry', lg: 'NBA', stat: 'Career Points', val: 24368, team: 'GSW' },
+        { name: 'Allen Iverson', lg: 'NBA', stat: 'Career Points', val: 24368, team: 'PHI' },
+        { name: 'Charles Barkley', lg: 'NBA', stat: 'Career Points', val: 23757, team: 'PHX' },
+        { name: 'Dwyane Wade', lg: 'NBA', stat: 'Career Points', val: 23165, team: 'MIA' },
+        { name: 'Larry Bird', lg: 'NBA', stat: 'Career Points', val: 21791, team: 'BOS' },
+        { name: 'Giannis Antetokounmpo', lg: 'NBA', stat: 'Career Points', val: 19234, team: 'MIL' },
+        // NBA — Career Assists
+        { name: 'John Stockton', lg: 'NBA', stat: 'Career Assists', val: 15806, team: 'UTA' },
+        { name: 'Jason Kidd', lg: 'NBA', stat: 'Career Assists', val: 12091, team: 'NJN' },
+        { name: 'Chris Paul', lg: 'NBA', stat: 'Career Assists', val: 12099, team: 'SAS' },
+        { name: 'Steve Nash', lg: 'NBA', stat: 'Career Assists', val: 10335, team: 'PHX' },
+        { name: 'Magic Johnson', lg: 'NBA', stat: 'Career Assists', val: 10141, team: 'LAL' },
+        // NFL — Career Passing Yards
+        { name: 'Tom Brady', lg: 'NFL', stat: 'Career Pass Yds', val: 89214, team: 'NE' },
+        { name: 'Drew Brees', lg: 'NFL', stat: 'Career Pass Yds', val: 80358, team: 'NO' },
+        { name: 'Peyton Manning', lg: 'NFL', stat: 'Career Pass Yds', val: 71940, team: 'IND' },
+        { name: 'Brett Favre', lg: 'NFL', stat: 'Career Pass Yds', val: 71838, team: 'GB' },
+        { name: 'Ben Roethlisberger', lg: 'NFL', stat: 'Career Pass Yds', val: 64088, team: 'PIT' },
+        { name: 'Aaron Rodgers', lg: 'NFL', stat: 'Career Pass Yds', val: 61868, team: 'NYJ' },
+        { name: 'Dan Marino', lg: 'NFL', stat: 'Career Pass Yds', val: 61361, team: 'MIA' },
+        { name: 'Matthew Stafford', lg: 'NFL', stat: 'Career Pass Yds', val: 58958, team: 'LAR' },
+        { name: 'Patrick Mahomes', lg: 'NFL', stat: 'Career Pass Yds', val: 31720, team: 'KC' },
+        { name: 'Josh Allen', lg: 'NFL', stat: 'Career Pass Yds', val: 25613, team: 'BUF' },
+        // NFL — Career Rushing Yards
+        { name: 'Emmitt Smith', lg: 'NFL', stat: 'Career Rush Yds', val: 18355, team: 'DAL' },
+        { name: 'Walter Payton', lg: 'NFL', stat: 'Career Rush Yds', val: 16726, team: 'CHI' },
+        { name: 'Frank Gore', lg: 'NFL', stat: 'Career Rush Yds', val: 16000, team: 'SF' },
+        { name: 'Barry Sanders', lg: 'NFL', stat: 'Career Rush Yds', val: 15269, team: 'DET' },
+        { name: 'Adrian Peterson', lg: 'NFL', stat: 'Career Rush Yds', val: 14918, team: 'MIN' },
+        { name: 'Derrick Henry', lg: 'NFL', stat: 'Career Rush Yds', val: 10945, team: 'BAL' },
+        { name: 'Saquon Barkley', lg: 'NFL', stat: 'Career Rush Yds', val: 7012, team: 'PHI' },
+        // MLB — Career Home Runs
+        { name: 'Barry Bonds', lg: 'MLB', stat: 'Career Home Runs', val: 762, team: 'SF' },
+        { name: 'Hank Aaron', lg: 'MLB', stat: 'Career Home Runs', val: 755, team: 'ATL' },
+        { name: 'Babe Ruth', lg: 'MLB', stat: 'Career Home Runs', val: 714, team: 'NYY' },
+        { name: 'Albert Pujols', lg: 'MLB', stat: 'Career Home Runs', val: 703, team: 'STL' },
+        { name: 'Alex Rodriguez', lg: 'MLB', stat: 'Career Home Runs', val: 696, team: 'NYY' },
+        { name: 'Willie Mays', lg: 'MLB', stat: 'Career Home Runs', val: 660, team: 'SF' },
+        { name: 'Ken Griffey Jr.', lg: 'MLB', stat: 'Career Home Runs', val: 630, team: 'SEA' },
+        { name: 'David Ortiz', lg: 'MLB', stat: 'Career Home Runs', val: 541, team: 'BOS' },
+        { name: 'Mike Trout', lg: 'MLB', stat: 'Career Home Runs', val: 378, team: 'LAA' },
+        { name: 'Bryce Harper', lg: 'MLB', stat: 'Career Home Runs', val: 336, team: 'PHI' },
+        { name: 'Aaron Judge', lg: 'MLB', stat: 'Career Home Runs', val: 315, team: 'NYY' },
+        { name: 'Shohei Ohtani', lg: 'MLB', stat: 'Career Home Runs', val: 225, team: 'LAD' },
+        // NHL — Career Goals
+        { name: 'Wayne Gretzky', lg: 'NHL', stat: 'Career Goals', val: 894, team: 'EDM' },
+        { name: 'Alex Ovechkin', lg: 'NHL', stat: 'Career Goals', val: 873, team: 'WSH' },
+        { name: 'Gordie Howe', lg: 'NHL', stat: 'Career Goals', val: 801, team: 'DET' },
+        { name: 'Jaromir Jagr', lg: 'NHL', stat: 'Career Goals', val: 766, team: 'PIT' },
+        { name: 'Brett Hull', lg: 'NHL', stat: 'Career Goals', val: 741, team: 'STL' },
+        { name: 'Mario Lemieux', lg: 'NHL', stat: 'Career Goals', val: 690, team: 'PIT' },
+        { name: 'Steve Yzerman', lg: 'NHL', stat: 'Career Goals', val: 692, team: 'DET' },
+        { name: 'Sidney Crosby', lg: 'NHL', stat: 'Career Goals', val: 604, team: 'PIT' },
+        { name: 'Connor McDavid', lg: 'NHL', stat: 'Career Goals', val: 350, team: 'EDM' }
+      ];
+
+      function pickHolPair(prevRight = null) {
+        const pool = HOL_PLAYERS.filter(p => holLeague === 'ALL' || p.lg === holLeague);
+        const safePool = pool.length >= 2 ? pool : HOL_PLAYERS;
+        let left = prevRight && safePool.some(p => p.name === prevRight.name && p.stat === prevRight.stat)
+          ? prevRight
+          : safePool[Math.floor(Math.random() * safePool.length)];
+        const sameStat = safePool.filter(p => p.stat === left.stat && p.name !== left.name);
+        const cand = sameStat.length ? sameStat : safePool.filter(p => p.name !== left.name);
+        const right = cand[Math.floor(Math.random() * cand.length)] || safePool[0];
+        return { left, right };
+      }
+
+      function startHigherLower() {
+        const { left, right } = pickHolPair();
+        holState = { left, right, streak: 0, revealed: false, lastCorrect: null, gameOver: false };
+      }
+
+      function renderHigherLower() {
+        if (!holState) startHigherLower();
+        const st = holState;
+        return `
+          ${renderTriviaModeToggle()}
+          <div class="panel max-w-3xl mx-auto space-y-4 text-center">
+            <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800 text-left">
+              <div>
+                <div class="font-black text-lg">📈 Higher or Lower (Stat Edition)</div>
+                <div class="text-xs text-slate-400">Guess if the player on the right has a HIGHER or LOWER career stat.</div>
+              </div>
+              <div class="flex gap-2">
+                <span class="tag tag-cyan">Streak: ${st.streak}</span>
+                <span class="tag tag-amber">Best: ${holBest}</span>
+              </div>
+            </div>
+
+            <div class="flex justify-center gap-1.5 flex-wrap">
+              ${['ALL', 'NBA', 'NFL', 'MLB', 'NHL'].map(lg => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[11px] ${holLeague === lg ? 'active' : ''}" data-hol-league="${lg}">${lg === 'ALL' ? 'All Sports' : lg}</button>`).join('')}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div class="bg-slate-950/85 border border-slate-700 rounded-2xl p-5 flex flex-col items-center justify-center gap-1.5">
+                <span class="tag tag-cyan">${esc(st.left.lg)} • ${esc(st.left.team)}</span>
+                <div class="font-black text-xl text-white mt-1">${esc(st.left.name)}</div>
+                <div class="text-xs text-slate-400">${esc(st.left.stat)}</div>
+                <div class="text-3xl font-black text-emerald-400 tabular mt-1">${st.left.val.toLocaleString()}</div>
+              </div>
+
+              <div class="bg-slate-950/85 border ${st.revealed ? (st.lastCorrect ? 'border-emerald-400' : 'border-rose-500') : 'border-amber-400/50'} rounded-2xl p-5 flex flex-col items-center justify-center gap-2">
+                <span class="tag tag-amber">${esc(st.right.lg)} • ${esc(st.right.team)}</span>
+                <div class="font-black text-xl text-white mt-1">${esc(st.right.name)}</div>
+                <div class="text-xs text-slate-400">${esc(st.right.stat)}</div>
+                ${st.revealed ? `
+                  <div class="text-3xl font-black tabular mt-1 ${st.lastCorrect ? 'text-emerald-400' : 'text-rose-400'}">${st.right.val.toLocaleString()}</div>
+                  <div class="text-xs font-black ${st.lastCorrect ? 'text-emerald-300' : 'text-rose-300'}">${st.lastCorrect ? '✅ CORRECT!' : '❌ WRONG!'}</div>
+                ` : `
+                  <div class="flex gap-2 mt-2">
+                    <button type="button" class="primary-btn !px-5 !py-2" data-hol-guess="higher">▲ Higher</button>
+                    <button type="button" class="ghost-btn !px-5 !py-2 !border-rose-400/60 !text-rose-300" data-hol-guess="lower">▼ Lower</button>
+                  </div>
+                `}
+              </div>
+            </div>
+
+            ${st.revealed ? `
+              <div class="pt-2">
+                ${st.gameOver
+                  ? `<button id="holRestartBtn" type="button" class="primary-btn !px-8 !py-2.5">🔄 Play Again (Final Streak: ${st.streak})</button>`
+                  : `<button id="holNextBtn" type="button" class="primary-btn !px-8 !py-2.5">Next Matchup →</button>`}
+              </div>` : ''}
+          </div>
+        `;
+      }
+
+      function renderSportsWordle() {
+        if (!wordleState) startSportsWordle();
+        const st = wordleState;
+        const t = st.target;
+        const pool = WORDLE_PLAYERS.filter(p => wordleLeague === 'ALL' || p.league === wordleLeague);
+        const options = pool.map(p => `<option value="${esc(p.name)}">`).join('');
+
+        return `
+          ${renderTriviaModeToggle()}
+          <div class="panel max-w-2xl mx-auto space-y-4">
+            <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-800">
               <div>
                 <div class="font-black text-lg">🔤 Sports Wordle</div>
-                <div class="text-xs text-slate-400">Guess the mystery NBA, NFL, or MLB player in 6 tries!</div>
+                <div class="text-xs text-slate-400">Guess the mystery athlete in 6 tries using league, team, position &amp; jersey # clues.</div>
               </div>
               <button id="wordleResetBtn" type="button" class="ghost-btn !text-amber-300">🔄 New Player</button>
             </div>
 
             <div class="flex gap-1.5 flex-wrap">
-              ${['ALL', 'NBA', 'NFL', 'MLB'].map(lg => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[11px] ${wordleLeague === lg ? 'active' : ''}" data-wordle-league="${lg}">${lg === 'ALL' ? 'All Leagues' : lg}</button>`).join('')}
-              <span class="tag tag-cyan ml-auto self-center">${guessesLeft} guesses left</span>
+              ${['ALL', 'NBA', 'NFL', 'MLB'].map(lg => `<button type="button" class="pill-btn !py-1 !px-2.5 !text-[11px] ${wordleLeague === lg ? 'active' : ''}" data-wordle-league="${lg}">${lg === 'ALL' ? 'All Sports' : lg}</button>`).join('')}
             </div>
 
             ${!st.done ? `
               <div class="flex gap-2">
-                <input id="wordleGuessInput" list="wordlePlayerList" type="text" placeholder="Type a player name (e.g. Jalen Hurts)..." class="flex-1" />
-                <datalist id="wordlePlayerList">
-                  ${pool.map(p => `<option value="${esc(p.name)}"></option>`).join('')}
-                </datalist>
-                <button id="wordleGuessBtn" type="button" class="primary-btn shrink-0">Guess</button>
+                <input id="wordleGuessInput" list="wordlePlayerList" type="text" placeholder="Type a player name (e.g. LeBron James)..." class="flex-1" />
+                <datalist id="wordlePlayerList">${options}</datalist>
+                <button id="wordleGuessBtn" type="button" class="primary-btn shrink-0">Guess (${st.guesses.length}/6)</button>
               </div>
             ` : `
-              <div class="p-3 rounded-xl border ${st.won ? 'border-emerald-400 bg-emerald-950/40 text-emerald-200' : 'border-rose-500 bg-rose-950/40 text-rose-200'} text-center">
-                <div class="font-black text-base">${st.won ? `🎉 You got it in ${st.guesses.length}/6!` : '😅 Out of guesses!'}</div>
-                <div class="text-xs mt-1">Answer: <strong>${esc(st.target.name)}</strong> (${esc(st.target.league)} • ${esc(st.target.team)} • ${esc(st.target.pos)} • #${st.target.num})</div>
+              <div class="bg-slate-950/85 border ${st.won ? 'border-emerald-400' : 'border-rose-500'} rounded-xl p-4 text-center space-y-1.5">
+                <div class="font-black text-base ${st.won ? 'text-emerald-400' : 'text-rose-400'}">
+                  ${st.won ? `🎉 You got it in ${st.guesses.length}/6!` : `❌ Out of guesses!`}
+                </div>
+                <div class="text-xs text-slate-300">
+                  Mystery Player: <strong class="text-white">${esc(t.name)}</strong> (${esc(t.league)} • ${esc(t.team)} • ${esc(t.pos)} • #${t.num})
+                </div>
               </div>
             `}
 
-            <div class="grid grid-cols-5 gap-1.5 text-[10px] font-extrabold text-slate-400 uppercase text-center pt-1">
-              <div>Player</div><div>League</div><div>Team</div><div>Pos</div><div>Jersey</div>
-            </div>
-            <div class="space-y-1.5">
-              ${rows || `<div class="text-center py-6 text-xs text-slate-400">Green = exact match • Yellow (Jersey) = within 5 numbers • ↑/↓ = higher/lower</div>`}
+            <div class="space-y-2">
+              <div class="grid grid-cols-5 gap-1.5 text-[10px] font-black text-slate-400 uppercase px-1">
+                <div class="col-span-2">Player</div>
+                <div class="text-center">Team</div>
+                <div class="text-center">Pos</div>
+                <div class="text-center">Jersey #</div>
+              </div>
+              ${st.guesses.length ? st.guesses.map(g => {
+                const nameOk = g.name === t.name;
+                const teamOk = g.team === t.team;
+                const posOk = g.pos === t.pos;
+                const numOk = g.num === t.num;
+                const numHint = numOk ? '✓' : (g.num < t.num ? '▲' : '▼');
+                return `<div class="grid grid-cols-5 gap-1.5 text-xs font-bold">
+                  <div class="col-span-2 rounded-lg px-2.5 py-2 border truncate ${nameOk ? 'bg-emerald-950/70 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-700 text-white'}">${esc(g.name)}</div>
+                  <div class="rounded-lg px-2 py-2 border text-center ${teamOk ? 'bg-emerald-950/70 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-700 text-slate-300'}">${esc(g.team)}</div>
+                  <div class="rounded-lg px-2 py-2 border text-center ${posOk ? 'bg-emerald-950/70 border-emerald-400 text-emerald-200' : 'bg-slate-950/80 border-slate-700 text-slate-300'}">${esc(g.pos)}</div>
+                  <div class="rounded-lg px-2 py-2 border text-center tabular ${numOk ? 'bg-emerald-950/70 border-emerald-400 text-emerald-200' : 'bg-amber-950/50 border-amber-500/60 text-amber-200'}">#${g.num} ${numHint}</div>
+                </div>`;
+              }).join('') : `<div class="text-center py-6 text-xs text-slate-500">Make your first guess above to reveal clues!</div>`}
             </div>
           </div>
         `;
       }
 
       function renderMoyerTrivia() {
+        if (triviaMode === 'hol') return renderHigherLower();
+        if (triviaMode === 'draft') return renderDraftGame();
         if (triviaMode === 'wordle') return renderSportsWordle();
         if (!moyerState) startMoyerTrivia();
         const st = moyerState;
@@ -2031,8 +2932,14 @@
         try { localStorage.setItem(STORAGE_ACCOUNTS, JSON.stringify(accs)); } catch (e) {}
       }
       function syncAccountToCloud(acc) {
-        if (window.FanSimCloud && typeof window.FanSimCloud.saveAccount === 'function') {
-          window.FanSimCloud.saveAccount(acc);
+        if (window.FanSimCloud && typeof window.FanSimCloud.saveAccount === 'function' && acc) {
+          try {
+            // Strip any accidental undefined fields so Firestore setDoc never silently rejects
+            const clean = JSON.parse(JSON.stringify(acc));
+            window.FanSimCloud.saveAccount(clean);
+          } catch (e) {
+            window.FanSimCloud.saveAccount(acc);
+          }
         }
       }
       window.FanSimMergeCloudAccounts = function (cloudAccs) {
@@ -2040,6 +2947,7 @@
         const local = getAccounts();
         Object.keys(cloudAccs).forEach(k => { local[k] = cloudAccs[k]; });
         saveAccounts(local);
+        loadAccountFlashBets();
         // If this browser's locked account was deleted from the cloud, unlock the browser so they can create a new one
         try {
           const lockedUser = localStorage.getItem(STORAGE_DEVICE_LOCK) || '';
@@ -2162,7 +3070,17 @@
         const accs = getAccounts();
         const k = u.toLowerCase();
         if (!accs[k]) return null;
+        const prevBal = Number(accs[k].balance) || 0;
         mutator(accs[k]);
+        // Apply Special Event Casino Profit Boost automatically when casino wins increase balance
+        const casinoMult = getCasinoEventMult();
+        if (casinoMult > 1 && activeTab === 'casino' && !window._suppressEventBoost) {
+          const diff = (Number(accs[k].balance) || 0) - prevBal;
+          if (diff > 0) {
+            const extra = +(diff * (casinoMult - 1)).toFixed(2);
+            accs[k].balance = +((Number(accs[k].balance) || 0) + extra).toFixed(2);
+          }
+        }
         saveAccounts(accs);
         syncAccountToCloud(accs[k]);
         updateHeader();
@@ -2339,6 +3257,219 @@
         throw lastErr || new Error('All Polymarket endpoints failed');
       }
 
+      async function syncESPN(manual = false) {
+        if (syncInFlight) return;
+        syncInFlight = true;
+        const dot = document.getElementById('syncDot');
+        const txt = document.getElementById('syncTxt');
+        if (dot) dot.className = 'dot amber';
+        if (txt) txt.textContent = 'Syncing live ESPN scores...';
+
+        try {
+          const targets = LEAGUES.filter(l => l.path);
+          const dates = [yyyymmdd(-1), yyyymmdd(0), yyyymmdd(1)];
+          const seen = new Set();
+          const fetched = [];
+          await Promise.allSettled(targets.flatMap(lg => dates.map(async d => {
+            const data = await fetchEspnPath(`/apis/site/v2/sports/${lg.path}/scoreboard?dates=${d}`);
+            (data?.events || []).forEach(ev => {
+              let comps = [];
+              if (lg.kind === 'tennis') {
+                (ev.groupings || []).forEach(gr => {
+                  (gr.competitions || []).forEach(c => comps.push(c));
+                });
+              } else if (lg.kind === 'ufc') {
+                comps = Array.isArray(ev.competitions) ? ev.competitions : [];
+              } else {
+                if (ev.competitions?.[0]) comps = [ev.competitions[0]];
+              }
+
+              comps.forEach((comp, cIdx) => {
+                const gId = comps.length > 1 || comp.id ? `${lg.key}_${comp.id || `${ev.id}_${cIdx}`}` : `${lg.key}_${ev.id}`;
+                if (seen.has(gId)) return;
+                const competitors = comp?.competitors || [];
+                const homeC = competitors.find(c => c.homeAway === 'home') || competitors[0];
+                const awayC = competitors.find(c => c.homeAway === 'away') || competitors[1];
+                if (!homeC || !awayC) return;
+                seen.add(gId);
+
+                const isIndividual = lg.kind === 'ufc' || lg.kind === 'tennis';
+                const homeName = isIndividual
+                  ? (homeC.athlete?.shortName || homeC.athlete?.displayName || homeC.team?.shortDisplayName || 'Fighter')
+                  : (homeC.team?.shortDisplayName || homeC.team?.name || 'Home');
+                const awayName = isIndividual
+                  ? (awayC.athlete?.shortName || awayC.athlete?.displayName || awayC.team?.shortDisplayName || 'Fighter')
+                  : (awayC.team?.shortDisplayName || awayC.team?.name || 'Away');
+                const homeAbbr = isIndividual
+                  ? (homeC.athlete?.shortName || homeName).slice(0, 6).toUpperCase()
+                  : (homeC.team?.abbreviation || 'HOM');
+                const awayAbbr = isIndividual
+                  ? (awayC.athlete?.shortName || awayName).slice(0, 6).toUpperCase()
+                  : (awayC.team?.abbreviation || 'AWY');
+
+                const state = comp?.status?.type?.state || ev.status?.type?.state || 'pre';
+                const statusText = comp?.status?.type?.shortDetail || ev.status?.type?.shortDetail || (state === 'post' ? 'FINAL' : 'Scheduled');
+                const oddsObj = comp?.odds?.[0] || {};
+                const rawSpread = Number(oddsObj.spread);
+                const rawTotal = Number(oddsObj.overUnder);
+
+                const g = {
+                  id: gId,
+                  rawId: ev.id,
+                  dateKey: d,
+                  league: lg.key,
+                  leaguePath: lg.path,
+                  state,
+                  statusText,
+                  espnSpread: Number.isFinite(rawSpread) ? rawSpread : -1.5,
+                  espnTotal: Number.isFinite(rawTotal) ? rawTotal : 0,
+                  home: {
+                    abbr: homeAbbr,
+                    shortName: homeName,
+                    score: Number(homeC.score) || 0,
+                    logo: homeC.team?.logo || homeC.athlete?.flag?.href || '',
+                    record: homeC.records?.[0]?.summary || ''
+                  },
+                  away: {
+                    abbr: awayAbbr,
+                    shortName: awayName,
+                    score: Number(awayC.score) || 0,
+                    logo: awayC.team?.logo || awayC.athlete?.flag?.href || '',
+                    record: awayC.records?.[0]?.summary || ''
+                  }
+                };
+                g.odds = computeOdds(g);
+                fetched.push(g);
+              });
+            });
+          })));
+
+          if (fetched.length) {
+            const order = { in: 0, pre: 1, post: 2 };
+            fetched.sort((a, b) => (order[a.state] ?? 1) - (order[b.state] ?? 1));
+            const nowTs = Date.now();
+            const nextPrev = new Map();
+            fetched.forEach(g => {
+              const prev = prevOddsMap.get(g.id);
+              if (prev) {
+                if (g.odds.awayML > prev.awayML) oddsFlashMap.set(`${g.id}_aml`, { dir: 'up', ts: nowTs });
+                else if (g.odds.awayML < prev.awayML) oddsFlashMap.set(`${g.id}_aml`, { dir: 'down', ts: nowTs });
+                if (g.odds.homeML > prev.homeML) oddsFlashMap.set(`${g.id}_hml`, { dir: 'up', ts: nowTs });
+                else if (g.odds.homeML < prev.homeML) oddsFlashMap.set(`${g.id}_hml`, { dir: 'down', ts: nowTs });
+              }
+              nextPrev.set(g.id, { awayML: g.odds.awayML, homeML: g.odds.homeML });
+            });
+            prevOddsMap = nextPrev;
+            games = fetched;
+            autoPickGameOfTheDay();
+            isOfflineSim = false;
+            document.getElementById('offlineBanner')?.classList.add('hidden');
+            if (dot) dot.className = 'dot live';
+            const liveCount = games.filter(g => g.state === 'in').length;
+            const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+            if (txt) txt.textContent = `ESPN Live • ${games.length} games (${liveCount} live) • ${timeStr}`;
+            if (manual) toast(`🔄 Synced ${games.length} ESPN games (yesterday, today & tomorrow)!`, 'success');
+          } else {
+            throw new Error('No ESPN games returned');
+          }
+        } catch (err) {
+          if (!games.length) {
+            isOfflineSim = true;
+            document.getElementById('offlineBanner')?.classList.remove('hidden');
+            const demo = [
+              { id: 'NBA_d1', rawId: 'd1', league: 'NBA', leaguePath: 'basketball/nba', state: 'in', statusText: 'Q3 6:42', espnSpread: -3.5, espnTotal: 226.5, home: { abbr: 'PHI', shortName: '76ers', score: 82, logo: 'https://a.espncdn.com/i/teamlogos/nba/500/phi.png', record: '18-12' }, away: { abbr: 'BOS', shortName: 'Celtics', score: 79, logo: 'https://a.espncdn.com/i/teamlogos/nba/500/bos.png', record: '22-8' } },
+              { id: 'NFL_d2', rawId: 'd2', league: 'NFL', leaguePath: 'football/nfl', state: 'pre', statusText: 'Sun 4:25 PM', espnSpread: -2.5, espnTotal: 48.5, home: { abbr: 'PHI', shortName: 'Eagles', score: 0, logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png', record: '12-3' }, away: { abbr: 'DAL', shortName: 'Cowboys', score: 0, logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/dal.png', record: '7-8' } },
+              { id: 'NHL_d3', rawId: 'd3', league: 'NHL', leaguePath: 'hockey/nhl', state: 'in', statusText: '2nd 11:14', espnSpread: -1.5, espnTotal: 6.0, home: { abbr: 'PHI', shortName: 'Flyers', score: 2, logo: 'https://a.espncdn.com/i/teamlogos/nhl/500/phi.png', record: '17-14-4' }, away: { abbr: 'PIT', shortName: 'Penguins', score: 2, logo: 'https://a.espncdn.com/i/teamlogos/nhl/500/pit.png', record: '16-15-5' } }
+            ];
+            demo.forEach(g => { g.odds = computeOdds(g); });
+            games = demo;
+          }
+          if (dot) dot.className = 'dot amber';
+          if (txt) txt.textContent = isOfflineSim ? 'Demo Mode (ESPN blocked)' : `ESPN retry needed (${games.length} cached)`;
+          if (manual) toast('⚠️ Could not reach live ESPN — using cached/demo games.', 'info');
+        } finally {
+          buildMarkets();
+          autoSettleBets();
+          autoSettleMarkets();
+          renderTicker();
+          render(true);
+          syncInFlight = false;
+        }
+      }
+
+      function autoPickGameOfTheDay() {
+        const todayKey = yyyymmdd(0);
+        // Keep current Game of the Day only if it is today's game and not yet finished
+        const existing = gameOfTheDayId
+          ? games.find(g => g.id === gameOfTheDayId && g.state !== 'post' && g.dateKey === todayKey)
+          : null;
+        if (existing) return;
+
+        // Strictly prioritize today's active/upcoming games
+        const todayCandidates = games.filter(g => (g.state === 'in' || g.state === 'pre') && g.dateKey === todayKey);
+        const candidates = todayCandidates.length ? todayCandidates : games.filter(g => g.state === 'in' || g.state === 'pre');
+        if (!candidates.length) return;
+
+        const winPct = (rec) => {
+          const m = String(rec || '').match(/^(\d+)-(\d+)/);
+          if (!m) return 0.5;
+          const w = Number(m[1]), l = Number(m[2]);
+          return (w + l) > 0 ? w / (w + l) : 0.5;
+        };
+
+        const phillyRegex = /\b(eagles|76ers|sixers|phillies|flyers|union|penn state|nittany|phi)\b/i;
+        const playoffRegex = /\b(playoff|wild card|divisional|conference|championship|super bowl|world series|stanley cup|finals|bowl|semifinal|quarterfinal)\b/i;
+        const nowDay = new Date().getDay(); // 0=Sun, 1=Mon, 4=Thu
+
+        let best = null;
+        let bestScore = -1;
+
+        candidates.forEach(g => {
+          let score = 0;
+          const blob = `${g.league} ${g.statusText} ${g.home?.shortName} ${g.away?.shortName} ${g.home?.abbr} ${g.away?.abbr}`.toLowerCase();
+
+          // 1. Playoff / Championship / Bowl priority
+          if (playoffRegex.test(blob)) score += 100;
+
+          // 2. NFL primetime / marquee league weight
+          if (g.league === 'NFL') {
+            score += 45;
+            if (nowDay === 1 || nowDay === 4 || nowDay === 0) score += 25; // MNF / TNF / SNF
+          } else if (g.league === 'NBA' || g.league === 'NCAAF') {
+            score += 30;
+          } else if (g.league === 'MLB' || g.league === 'NHL' || g.league === 'UFC') {
+            score += 22;
+          } else {
+            score += 12;
+          }
+
+          // 3. Philly sports & Penn State priority
+          if (phillyRegex.test(blob)) score += 55;
+
+          // 4. Matchup quality (combined team win %)
+          const combinedWinPct = (winPct(g.home?.record) + winPct(g.away?.record)) / 2;
+          score += Math.round(combinedWinPct * 35);
+
+          // 5. Prefer close spreads & live games slightly
+          const sp = Math.abs(Number(g.odds?.homeSpread) || 3);
+          if (sp <= 4.5) score += 10;
+          if (g.state === 'in') score += 8;
+
+          if (score > bestScore) {
+            bestScore = score;
+            best = g;
+          }
+        });
+
+        if (best) {
+          gameOfTheDayId = best.id;
+          try { localStorage.setItem(STORAGE_GAME_OF_DAY, best.id); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveGameOfTheDay === 'function') {
+            window.FanSimCloud.saveGameOfTheDay(best.id);
+          }
+        }
+      }
+
       async function syncPolymarket(manual = false) {
         if (polymarketLoading) return;
         polymarketLoading = true;
@@ -2381,6 +3512,7 @@
 
           if (parsed.length) {
             polymarketMarkets = parsed;
+            parsed.forEach(m => recordMarketPrice(m.id, m.yesPrice));
             polymarketLastSync = Date.now();
             if (manual) toast(`🔵 Synced ${parsed.length} live Polymarket markets!`, 'success');
           } else if (manual) {
@@ -2395,305 +3527,101 @@
         }
       }
 
-      function buildDeck() {
-        const suits = ['♠', '♥', '♦', '♣'];
-        const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-        const deck = [];
-        for (const s of suits) for (const r of ranks) deck.push({ r, s });
-        for (let i = deck.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [deck[i], deck[j]] = [deck[j], deck[i]];
+      async function syncFlashCrypto() {
+        const curRound = Math.floor(Date.now() / FLASH_ROUND_MS);
+        const isNewRound = curRound !== flashRoundId;
+        if (isNewRound) {
+          flashRoundId = curRound;
         }
-        return deck;
-      }
-      function buildUnoDeck() {
-        const colors = ['R', 'Y', 'G', 'B'];
-        const deck = [];
-        for (const c of colors) {
-          deck.push({ c, v: '0' });
-          for (const v of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'SKIP', 'REV', '+2']) {
-            deck.push({ c, v }, { c, v });
-          }
-        }
-        for (let i = 0; i < 4; i++) {
-          deck.push({ c: 'W', v: 'WILD' }, { c: 'W', v: '+4' });
-        }
-        for (let i = deck.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [deck[i], deck[j]] = [deck[j], deck[i]];
-        }
-        return deck;
-      }
-      function canPlayUno(card, topCard, activeColor) {
-        if (!card || !topCard) return false;
-        if (card.c === 'W') return true;
-        return card.c === activeColor || card.v === topCard.v;
-      }
-      function unoColorName(c) {
-        return c === 'R' ? 'Red' : c === 'Y' ? 'Yellow' : c === 'G' ? 'Green' : c === 'B' ? 'Blue' : 'Wild';
-      }
-      function renderUnoCardHTML(card, opts = {}) {
-        const { playable = false, idx = null, onClickAttr = '', small = false } = opts;
-        if (!card) return '';
-        const bg = card.c === 'R' ? 'bg-rose-600 border-rose-300 text-white'
-          : card.c === 'Y' ? 'bg-amber-400 border-amber-100 text-slate-950'
-          : card.c === 'G' ? 'bg-emerald-600 border-emerald-300 text-white'
-          : card.c === 'B' ? 'bg-sky-600 border-sky-300 text-white'
-          : 'bg-gradient-to-br from-rose-500 via-amber-400 to-sky-500 border-white text-slate-950';
-        const lbl = card.v === 'SKIP' ? '⊘' : card.v === 'REV' ? '⇄' : card.v === 'WILD' ? '★' : card.v;
-        const sizeCls = small ? 'w-10 h-14 text-xs' : 'w-12 h-16 sm:w-14 sm:h-20 text-sm sm:text-base';
-        const playCls = playable ? 'ring-2 ring-white -translate-y-1 cursor-pointer hover:scale-105' : (idx !== null ? 'opacity-55' : '');
-        const tag = idx !== null ? 'button' : 'div';
-        const attr = idx !== null ? `type="button" ${onClickAttr}="${idx}" ${!playable ? 'disabled' : ''}` : '';
-        return `<${tag} ${attr} class="${sizeCls} rounded-xl border-2 font-black flex flex-col items-center justify-center shadow-lg transition-all ${bg} ${playCls}">
-          <span class="leading-none">${esc(lbl)}</span>
-          ${card.v === 'SKIP' || card.v === 'REV' || card.v === 'WILD' ? `<span class="text-[7px] tracking-wider mt-0.5 uppercase">${esc(card.v)}</span>` : ''}
-        </${tag}>`;
-      }
-      function renderCardHTML(c, hidden = false) {
-        if (hidden || !c) {
-          return `<div class="w-11 h-16 rounded-lg bg-gradient-to-br from-cyan-900 to-slate-900 border border-cyan-500/40 flex items-center justify-center text-cyan-300 font-black text-sm shadow">?</div>`;
-        }
-        const red = c.s === '♥' || c.s === '♦';
-        return `<div class="w-11 h-16 rounded-lg bg-white border border-slate-300 flex flex-col items-center justify-center font-black shadow ${red ? 'text-rose-600' : 'text-slate-900'}">
-          <span class="text-xs leading-none">${esc(c.r)}</span>
-          <span class="text-base leading-none mt-0.5">${esc(c.s)}</span>
-        </div>`;
-      }
-      function evalBJ(hand) {
-        let sum = 0, aces = 0;
-        for (const c of (hand || [])) {
-          if (c.r === 'A') { sum += 11; aces++; }
-          else if (['K', 'Q', 'J'].includes(c.r)) sum += 10;
-          else sum += Number(c.r) || 0;
-        }
-        while (sum > 21 && aces > 0) { sum -= 10; aces--; }
-        return sum;
-      }
-      function getStraightHigh(vals) {
-        const uniq = Array.from(new Set(vals)).sort((a, b) => b - a);
-        if (uniq.includes(14)) uniq.push(1);
-        let run = 1;
-        for (let i = 0; i < uniq.length - 1; i++) {
-          if (uniq[i] - 1 === uniq[i + 1]) {
-            run++;
-            if (run >= 5) return uniq[i - 3];
-          } else {
-            run = 1;
-          }
-        }
-        return 0;
-      }
-      function evalPoker5(cards) {
-        const rv = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
-        const ranks = cards.map(c => rv[String(c.r).toUpperCase()] || Number(c.r) || 0).sort((a, b) => b - a);
-        const isFlush = cards.every(c => c.s === cards[0].s);
-        const counts = {};
-        for (const r of ranks) counts[r] = (counts[r] || 0) + 1;
-        const groups = Object.entries(counts)
-          .map(([v, cnt]) => ({ v: Number(v), cnt }))
-          .sort((a, b) => b.cnt - a.cnt || b.v - a.v);
-
-        const uniq = Array.from(new Set(ranks));
-        let isStraight = false;
-        let straightHigh = 0;
-        if (uniq.length === 5) {
-          if (uniq[0] - uniq[4] === 4) {
-            isStraight = true;
-            straightHigh = uniq[0];
-          } else if (uniq[0] === 14 && uniq[1] === 5 && uniq[2] === 4 && uniq[3] === 3 && uniq[4] === 2) {
-            isStraight = true;
-            straightHigh = 5;
-          }
-        }
-
-        const pack = (tier, kickers) => {
-          let score = tier * 1000000;
-          for (let i = 0; i < 5; i++) {
-            score += (kickers[i] || 0) * Math.pow(15, 4 - i);
-          }
-          return score;
-        };
-
-        if (isFlush && isStraight) {
-          return straightHigh === 14
-            ? { score: pack(9, [straightHigh]), label: 'Royal Flush' }
-            : { score: pack(8, [straightHigh]), label: 'Straight Flush' };
-        }
-        if (groups[0]?.cnt === 4) {
-          return { score: pack(7, [groups[0].v, groups[1]?.v || 0]), label: 'Four of a Kind' };
-        }
-        if (groups[0]?.cnt === 3 && groups[1]?.cnt === 2) {
-          return { score: pack(6, [groups[0].v, groups[1].v]), label: 'Full House' };
-        }
-        if (isFlush) {
-          return { score: pack(5, ranks), label: 'Flush' };
-        }
-        if (isStraight) {
-          return { score: pack(4, [straightHigh]), label: 'Straight' };
-        }
-        if (groups[0]?.cnt === 3) {
-          return { score: pack(3, [groups[0].v, groups[1]?.v || 0, groups[2]?.v || 0]), label: 'Three of a Kind' };
-        }
-        if (groups[0]?.cnt === 2 && groups[1]?.cnt === 2) {
-          const hi = Math.max(groups[0].v, groups[1].v);
-          const lo = Math.min(groups[0].v, groups[1].v);
-          return { score: pack(2, [hi, lo, groups[2]?.v || 0]), label: 'Two Pair' };
-        }
-        if (groups[0]?.cnt === 2) {
-          return { score: pack(1, [groups[0].v, groups[1]?.v || 0, groups[2]?.v || 0, groups[3]?.v || 0]), label: 'One Pair' };
-        }
-        return { score: pack(0, ranks), label: 'High Card' };
-      }
-      function evalPoker7(cards) {
-        const list = (cards || []).filter(c => c && c.r && c.s);
-        if (list.length < 5) {
-          const rv = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
-          const top = list.map(c => rv[String(c.r).toUpperCase()] || 0).sort((a, b) => b - a);
-          return { score: top[0] || 0, label: 'High Card' };
-        }
-        let best = null;
-        const n = list.length;
-        for (let i = 0; i < n - 4; i++) {
-          for (let j = i + 1; j < n - 3; j++) {
-            for (let k = j + 1; k < n - 2; k++) {
-              for (let l = k + 1; l < n - 1; l++) {
-                for (let m = l + 1; m < n; m++) {
-                  const ev = evalPoker5([list[i], list[j], list[k], list[l], list[m]]);
-                  if (!best || ev.score > best.score) best = ev;
+        try {
+          const url = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,dogecoin&vs_currencies=usd';
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.ok) {
+            const d = await res.json();
+            const map = { BTC: d?.bitcoin?.usd, ETH: d?.ethereum?.usd, SOL: d?.solana?.usd, DOGE: d?.dogecoin?.usd };
+            Object.keys(map).forEach(sym => {
+              const v = Number(map[sym]);
+              if (Number.isFinite(v) && v > 0) {
+                flashCryptoPrices[sym].price = v;
+                if (isNewRound || !flashCryptoPrices[sym].startPrice) {
+                  flashCryptoPrices[sym].startPrice = v;
                 }
               }
-            }
-          }
-        }
-        return best || { score: 0, label: 'High Card' };
-      }
-
-      function parseEspnEvent(ev, lg) {
-        const comp = ev?.competitions?.[0];
-        if (!comp) return null;
-        const cs = comp.competitors || [];
-        const home = cs.find(c => c.homeAway === 'home') || cs[0];
-        const away = cs.find(c => c.homeAway === 'away') || cs[1];
-        if (!home || !away) return null;
-        const st = ev.status?.type || {};
-        const state = st.state || 'pre';
-        const period = Number(ev.status?.period) || 0;
-        const clock = ev.status?.displayClock || '';
-        const startMs = ev.date ? new Date(ev.date).getTime() : Date.now();
-        const now = new Date();
-        const gd = new Date(startMs);
-        const isToday = gd.getFullYear() === now.getFullYear() &&
-                        gd.getMonth() === now.getMonth() &&
-                        gd.getDate() === now.getDate();
-        const timeStr = gd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-        const statusText = state === 'in'
-          ? (clock ? `LIVE • P${period} ${clock}` : (st.shortDetail || 'LIVE'))
-          : (state === 'post' ? 'FINAL' : (isToday ? `Today • ${timeStr}` : (st.shortDetail || 'Scheduled')));
-
-        const odd = comp.odds?.[0] || {};
-        const recOf = (c) => c.records?.[0]?.summary || '';
-        const g = {
-          id: `${lg.key}_${ev.id}`,
-          rawId: String(ev.id),
-          league: lg.key,
-          leaguePath: lg.path,
-          state,
-          period,
-          statusText,
-          startMs,
-          home: {
-            shortName: home.team?.shortDisplayName || home.team?.displayName || 'HOME',
-            abbr: home.team?.abbreviation || 'HME',
-            logo: home.team?.logo || '',
-            score: Number(home.score) || 0,
-            record: recOf(home)
-          },
-          away: {
-            shortName: away.team?.shortDisplayName || away.team?.displayName || 'AWAY',
-            abbr: away.team?.abbreviation || 'AWY',
-            logo: away.team?.logo || '',
-            score: Number(away.score) || 0,
-            record: recOf(away)
-          },
-          espnSpread: Number(odd.spread) || 0,
-          espnTotal: Number(odd.overUnder) || 0
-        };
-        g.odds = computeOdds(g);
-        return g;
-      }
-
-      function fallbackSlate() {
-        const demo = [
-          { id: 'NBA_d1', rawId: 'd1', league: 'NBA', leaguePath: 'basketball/nba', state: 'in', period: 3, statusText: 'LIVE • Q3 05:12', startMs: Date.now(), home: { shortName: 'Celtics', abbr: 'BOS', logo: '', score: 82, record: '20-5' }, away: { shortName: 'Lakers', abbr: 'LAL', logo: '', score: 77, record: '14-11' }, espnSpread: -5.5, espnTotal: 226.5 },
-          { id: 'NFL_d2', rawId: 'd2', league: 'NFL', leaguePath: 'football/nfl', state: 'pre', period: 0, statusText: 'Tonight 8:15 PM', startMs: Date.now() + 7200000, home: { shortName: 'Chiefs', abbr: 'KC', logo: '', score: 0, record: '12-2' }, away: { shortName: 'Bills', abbr: 'BUF', logo: '', score: 0, record: '11-3' }, espnSpread: -2.5, espnTotal: 47.5 },
-          { id: 'NHL_d3', rawId: 'd3', league: 'NHL', leaguePath: 'hockey/nhl', state: 'in', period: 2, statusText: 'LIVE • 2nd 11:40', startMs: Date.now(), home: { shortName: 'Rangers', abbr: 'NYR', logo: '', score: 2, record: '18-9-2' }, away: { shortName: 'Maple Leafs', abbr: 'TOR', logo: '', score: 1, record: '19-8-3' }, espnSpread: -1.5, espnTotal: 6.0 },
-          { id: 'EPL_d4', rawId: 'd4', league: 'EPL', leaguePath: 'soccer/eng.1', state: 'pre', period: 0, statusText: 'Tomorrow 12:30 PM', startMs: Date.now() + 86400000, home: { shortName: 'Arsenal', abbr: 'ARS', logo: '', score: 0, record: '10-4-2' }, away: { shortName: 'Liverpool', abbr: 'LIV', logo: '', score: 0, record: '12-3-1' }, espnSpread: -0.5, espnTotal: 2.5 }
-        ];
-        return demo.map(g => ({ ...g, odds: computeOdds(g) }));
-      }
-
-      async function syncESPN(manual = false) {
-        if (syncInFlight) return;
-        syncInFlight = true;
-        const dot = document.getElementById('syncDot');
-        const txt = document.getElementById('syncTxt');
-        const off = document.getElementById('offlineBanner');
-        if (txt) txt.textContent = 'Syncing live ESPN games...';
-
-        try {
-          const activeLeagues = LEAGUES.filter(l => l.path);
-          const dates = [yyyymmdd(-1), yyyymmdd(0), yyyymmdd(1)];
-          const collected = new Map();
-
-          await Promise.allSettled(activeLeagues.map(async lg => {
-            const results = await Promise.allSettled(
-              dates.map(d => fetchEspnPath(`/apis/site/v2/sports/${lg.path}/scoreboard?dates=${d}&limit=50`))
-            );
-            results.forEach(r => {
-              if (r.status !== 'fulfilled') return;
-              (r.value?.events || []).forEach(ev => {
-                const parsed = parseEspnEvent(ev, lg);
-                if (parsed) collected.set(parsed.id, parsed);
-              });
             });
-          }));
-
-          const list = Array.from(collected.values());
-          if (list.length > 0) {
-            isOfflineSim = false;
-            const todayKey = yyyymmdd(0);
-            if (lastPropsDay !== todayKey) {
-              propCache.clear();
-              lastPropsDay = todayKey;
-            }
-            list.sort((a, b) => {
-              const rank = s => s === 'in' ? 0 : s === 'pre' ? 1 : 2;
-              return (rank(a.state) - rank(b.state)) || (a.startMs - b.startMs);
-            });
-            games = list;
-            if (off) off.classList.add('hidden');
-            if (dot) dot.className = 'dot live';
-            const liveCnt = games.filter(g => g.state === 'in').length;
-            if (txt) txt.textContent = `ESPN Live • ${games.length} games (${liveCnt} live) • ${new Date().toLocaleTimeString()}`;
-            if (manual) toast(`✅ Synced ${games.length} live ESPN games`, 'success');
+            flashLastSync = Date.now();
           } else {
-            throw new Error('No ESPN games returned');
+            throw new Error('CoinGecko HTTP ' + res.status);
           }
-        } catch (err) {
-          isOfflineSim = true;
-          if (!games.length) games = fallbackSlate();
-          if (off) off.classList.remove('hidden');
-          if (dot) dot.className = 'dot amber';
-          if (txt) txt.textContent = `Offline Demo • ${games.length} games`;
-          if (manual) toast('⚠️ ESPN unreachable — showing demo games', 'info');
-        } finally {
-          syncInFlight = false;
-          buildMarkets();
-          autoSettleBets();
-          autoSettleMarkets();
-          renderTicker();
+        } catch (e) {
+          // Gentle live drift fallback so 5-min crypto rounds always tick smoothly
+          Object.keys(flashCryptoPrices).forEach(sym => {
+            const obj = flashCryptoPrices[sym];
+            const drift = 1 + (Math.random() - 0.5) * 0.0025;
+            obj.price = +(obj.price * drift).toFixed(sym === 'DOGE' ? 4 : 2);
+            if (isNewRound) obj.startPrice = obj.price;
+          });
+        }
+        settleFlashBets();
+        if (activeTab === 'markets' && marketFilter === 'FLASH') {
+          const timerEl = document.getElementById('flashCountdownTxt');
+          if (timerEl) {
+            const remMs = Math.max(0, (flashRoundId + 1) * FLASH_ROUND_MS - Date.now());
+            const m = Math.floor(remMs / 60000);
+            const s = Math.floor((remMs % 60000) / 1000);
+            timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+          }
           render(true);
+        }
+      }
+
+      function settleFlashBets() {
+        if (!flashBets.length) return;
+        const now = Date.now();
+        const remaining = [];
+        let changed = false;
+
+        flashBets.forEach(bet => {
+          if (now < bet.endsAt) {
+            remaining.push(bet);
+            return;
+          }
+          changed = true;
+          let won = false;
+          let push = false;
+
+          if (bet.type === 'CRYPTO') {
+            const cur = flashCryptoPrices[bet.symbol]?.price || bet.entryPrice;
+            if (cur === bet.entryPrice) push = true;
+            else if (bet.side === 'HIGHER' && cur > bet.entryPrice) won = true;
+            else if (bet.side === 'LOWER' && cur < bet.entryPrice) won = true;
+          } else if (bet.type === 'ESPN') {
+            const g = games.find(x => x.id === bet.gameId);
+            if (!g) { push = true; }
+            else {
+              const curTotal = (Number(g.home?.score) || 0) + (Number(g.away?.score) || 0);
+              const scored = curTotal > bet.entryTotal;
+              if (bet.side === 'YES' && scored) won = true;
+              else if (bet.side === 'NO' && !scored) won = true;
+            }
+          }
+
+          if (push) {
+            updateCurrentAccount(a => { a.balance = +((Number(a.balance) || 0) + bet.amount).toFixed(2); });
+            toast(`🤝 Flash Push: ${bet.label} refunded ${fmtMoney(bet.amount)}`, 'info');
+          } else if (won) {
+            const pay = +(bet.amount * bet.mult).toFixed(2);
+            updateCurrentAccount(a => { a.balance = +((Number(a.balance) || 0) + pay).toFixed(2); });
+            triggerCashRain(pay, '⚡ FLASH WIN!');
+            toast(`⚡ Flash WON! ${bet.label} paid ${fmtMoney(pay)}`, 'success');
+          } else {
+            toast(`❌ Flash Lost: ${bet.label}`, 'error');
+          }
+        });
+
+        if (changed) {
+          flashBets = remaining;
+          saveFlashBets();
+          if (activeTab === 'markets') render(true);
         }
       }
 
@@ -2772,8 +3700,10 @@
         markets = games.map(g => {
           const yesPrice = +Math.max(0.01, Math.min(0.99, g.odds?.homeProb ?? 0.5)).toFixed(2);
           const noPrice = +Math.max(0.01, Math.min(0.99, +(1 - yesPrice).toFixed(2))).toFixed(2);
+          const id = `mkt_${g.id}`;
+          recordMarketPrice(id, yesPrice);
           return {
-            id: `mkt_${g.id}`,
+            id,
             source: 'ESPN',
             gameId: g.id,
             league: g.league,
@@ -3281,17 +4211,40 @@
       function renderSportsbook() {
         pickRegistry.clear();
         const pills = LEAGUES.map(l => `<button type="button" class="pill-btn ${leagueFilter === l.key ? 'active' : ''}" data-league="${l.key}">${l.label}</button>`).join('');
-        const filtered = games.filter(g => leagueFilter === 'ALL' || g.league === leagueFilter);
+        const liveCount = games.filter(g => g.state === 'in').length;
+        const q = String(sportsbookSearch || '').trim().toLowerCase();
+        const filtered = games.filter(g => {
+          if (leagueFilter !== 'ALL' && g.league !== leagueFilter) return false;
+          if (sportsbookLiveOnly && g.state !== 'in') return false;
+          if (q && !`${g.home?.shortName || ''} ${g.home?.abbr || ''} ${g.away?.shortName || ''} ${g.away?.abbr || ''} ${g.league || ''}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        const filterBarHTML = `
+          <div class="panel mb-3 space-y-2.5">
+            <div class="flex gap-1.5 overflow-x-auto">${pills}</div>
+            <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-800/80">
+              <button id="sportsbookLiveToggleBtn" type="button" class="pill-btn ${sportsbookLiveOnly ? '!bg-rose-600 !border-rose-400 !text-white shadow-[0_0_12px_rgba(244,63,94,0.45)]' : ''}">
+                🔴 Live Now (${liveCount})
+              </button>
+              <div class="relative flex-1 min-w-[180px]">
+                <input id="sportsbookSearchInput" type="text" value="${esc(sportsbookSearch)}" placeholder="Search team or league (e.g. Eagles, Lakers, NHL)..." class="!py-1.5 !text-xs !pr-8" />
+                ${sportsbookSearch ? `<button id="sportsbookSearchClearBtn" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-black">✕</button>` : ''}
+              </div>
+            </div>
+          </div>`;
         if (!filtered.length) {
-          return `<div class="panel mb-3"><div class="flex gap-1.5 overflow-x-auto">${pills}</div></div>
-            <div class="panel text-center py-10 text-slate-400 text-sm">No games found for ${esc(leagueFilter)}. Click <strong>Sync</strong> to refresh.</div>`;
+          return `${filterBarHTML}
+            <div class="panel text-center py-10 text-slate-400 text-sm">
+              ${sportsbookLiveOnly ? 'No live games match your filters right now.' : `No games found for ${esc(leagueFilter)}${q ? ` matching "${esc(sportsbookSearch)}"` : ''}.`}
+              ${sportsbookLiveOnly || q ? `<div class="mt-3"><button id="sportsbookResetFiltersBtn" type="button" class="ghost-btn !text-xs">Reset Filters</button></div>` : ' Click <strong>Sync</strong> to refresh.'}
+            </div>`;
         }
         const gotdGame = gameOfTheDayId ? games.find(g => g.id === gameOfTheDayId) : null;
         const gotdBanner = gotdGame ? `
           <div class="panel mb-3 !border-amber-400/70" style="background:linear-gradient(135deg,rgba(120,53,15,0.45),rgba(15,23,42,0.92));">
             <div class="flex items-center justify-between flex-wrap gap-2">
               <div>
-                <div class="text-[10.5px] font-black text-amber-300 tracking-wider uppercase">⭐ Game of the Day • +5% Payout Bonus</div>
+                <div class="text-[10.5px] font-black text-amber-300 tracking-wider uppercase">⭐ Game of the Day • +25% Profit Boost</div>
                 <div class="font-black text-base text-white mt-0.5">${esc(gotdGame.away.shortName)} @ ${esc(gotdGame.home.shortName)} <span class="tag tag-cyan ml-1">${esc(gotdGame.league)}</span></div>
               </div>
               <button type="button" class="primary-btn !py-1.5 !px-3 !text-xs" data-jump-game="${esc(gotdGame.id)}">Jump to Game →</button>
@@ -3311,6 +4264,11 @@
           const pOver = regPick({ id: `${g.id}_ov`, gameId: g.id, market: 'total', side: 'over', line: g.odds.total, odds: -110, label: `Over ${g.odds.total}`, matchup });
           const pUnder = regPick({ id: `${g.id}_un`, gameId: g.id, market: 'total', side: 'under', line: g.odds.total, odds: -110, label: `Under ${g.odds.total}`, matchup });
           const isSel = id => slip.some(s => s.id === id) ? 'selected' : '';
+          const flashCls = id => {
+            const f = oddsFlashMap.get(id);
+            if (!f || Date.now() - f.ts > 2000) return '';
+            return f.dir === 'up' ? 'odds-flash-up' : 'odds-flash-down';
+          };
 
           const cache = propCache.get(g.id);
           let propsHTML = '';
@@ -3346,7 +4304,7 @@
               <div class="flex items-center gap-1.5">
                 <span class="tag tag-cyan">${esc(g.league)}</span>
                 <span class="tag ${isLive ? 'tag-live' : isPost ? 'tag-amber' : ''}">${esc(g.statusText)}</span>
-                ${g.id === gameOfTheDayId ? `<span class="tag tag-amber">⭐ +5% BONUS</span>` : ''}
+                ${g.id === gameOfTheDayId ? `<span class="tag tag-amber">⭐ +25% BOOST</span>` : ''}
               </div>
               ${locked ? `<span class="tag tag-amber">🔒 LOCKED</span>` : ''}
             </div>
@@ -3379,7 +4337,7 @@
                 <span class="text-[10px] text-slate-400">${esc(g.away.abbr)} ${g.odds.awaySpread > 0 ? '+' : ''}${g.odds.awaySpread}</span>
                 <span class="font-black text-emerald-400">-110</span>
               </button>
-              <button type="button" class="odds-btn ${isSel(pAwayML)}" data-pick="${pAwayML}" ${locked ? 'disabled' : ''}>
+              <button type="button" class="odds-btn ${isSel(pAwayML)} ${flashCls(pAwayML)}" data-pick="${pAwayML}" ${locked ? 'disabled' : ''}>
                 <span class="text-[10px] text-slate-400">${esc(g.away.abbr)} ML</span>
                 <span class="font-black text-emerald-400">${fmtOdds(g.odds.awayML)}</span>
               </button>
@@ -3391,7 +4349,7 @@
                 <span class="text-[10px] text-slate-400">${esc(g.home.abbr)} ${g.odds.homeSpread > 0 ? '+' : ''}${g.odds.homeSpread}</span>
                 <span class="font-black text-emerald-400">-110</span>
               </button>
-              <button type="button" class="odds-btn ${isSel(pHomeML)}" data-pick="${pHomeML}" ${locked ? 'disabled' : ''}>
+              <button type="button" class="odds-btn ${isSel(pHomeML)} ${flashCls(pHomeML)}" data-pick="${pHomeML}" ${locked ? 'disabled' : ''}>
                 <span class="text-[10px] text-slate-400">${esc(g.home.abbr)} ML</span>
                 <span class="font-black text-emerald-400">${fmtOdds(g.odds.homeML)}</span>
               </button>
@@ -3427,9 +4385,7 @@
 
         return `
           ${gotdBanner}
-          <div class="panel mb-3">
-            <div class="flex gap-1.5 overflow-x-auto">${pills}</div>
-          </div>
+          ${filterBarHTML}
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">${cards}</div>
         `;
       }
@@ -3505,7 +4461,8 @@
         const allMkts = [...polymarketMarkets, ...markets];
         const q = String(marketSearch || '').trim().toLowerCase();
         const isCommTab = marketFilter === 'COMMUNITY';
-        const filtered = isCommTab ? [] : allMkts.filter(m => {
+        const isFlashTab = marketFilter === 'FLASH';
+        const filtered = (isCommTab || isFlashTab) ? [] : allMkts.filter(m => {
           if (marketFilter === 'POLYMARKET' && m.source !== 'POLYMARKET') return false;
           if (marketFilter === 'ESPN' && m.source !== 'ESPN') return false;
           if (q && !(`${m.question} ${m.league} ${m.ticker || ''}`).toLowerCase().includes(q)) return false;
@@ -3514,14 +4471,11 @@
         const filteredComm = (marketFilter === 'ALL' || marketFilter === 'COMMUNITY')
           ? (communityMarkets || []).filter(m => !q || String(m.question || '').toLowerCase().includes(q))
           : [];
-
-        const fmtVol = (v) => {
-          const n = Number(v) || 0;
-          if (n >= 1000000) return `$${(n / 1000000).toFixed(1)}M vol`;
-          if (n >= 1000) return `$${(n / 1000).toFixed(1)}k vol`;
-          if (n > 0) return `$${Math.round(n)} vol`;
-          return '';
-        };
+        const liveGames = games.filter(g => g.state === 'in');
+        const remMs = Math.max(0, (flashRoundId + 1) * FLASH_ROUND_MS - Date.now());
+        const flashMin = Math.floor(remMs / 60000);
+        const flashSec = Math.floor((remMs % 60000) / 1000);
+        const flashClock = `${String(flashMin).padStart(2, '0')}:${String(flashSec).padStart(2, '0')}`;
 
         return `
           <div class="panel mb-3 space-y-3">
@@ -3539,6 +4493,7 @@
             <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-800">
               <div class="flex gap-1.5 overflow-x-auto">
                 <button type="button" class="pill-btn ${marketFilter === 'ALL' ? 'active' : ''}" data-mkt-filter="ALL">All (${allMkts.length + (communityMarkets || []).length})</button>
+                <button type="button" class="pill-btn ${marketFilter === 'FLASH' ? 'active' : ''}" data-mkt-filter="FLASH">⚡ 5-Min Flash</button>
                 <button type="button" class="pill-btn ${marketFilter === 'POLYMARKET' ? 'active' : ''}" data-mkt-filter="POLYMARKET">🔵 Polymarket (${polymarketMarkets.length})</button>
                 <button type="button" class="pill-btn ${marketFilter === 'ESPN' ? 'active' : ''}" data-mkt-filter="ESPN">🏟️ ESPN Sports (${markets.length})</button>
                 <button type="button" class="pill-btn ${marketFilter === 'COMMUNITY' ? 'active' : ''}" data-mkt-filter="COMMUNITY">🔮 Community (${(communityMarkets || []).length})</button>
@@ -3555,7 +4510,7 @@
             </div>
           </div>
 
-          ${positions.length && !isCommTab ? `
+          ${positions.length && !isCommTab && !isFlashTab ? `
             <div class="panel mb-3">
               <div class="font-black text-sm mb-2">Your Open Positions (${positions.length})</div>
               <div class="space-y-2">
@@ -3579,87 +4534,165 @@
               </div>
             </div>` : ''}
 
-          ${isCommTab ? `
-            <div class="panel mb-3">
-              <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
-                <div>
-                  <div class="font-black text-base">🔮 Community Prediction Markets</div>
-                  <div class="text-xs text-slate-400">Create custom YES/NO predictions ($25 per bet). Pool splits evenly among winners when resolved by Admin.</div>
-                </div>
+          ${isFlashTab ? `
+            <div class="panel mb-3 flex items-center justify-between flex-wrap gap-3 !border-amber-400/60" style="background:linear-gradient(135deg,rgba(120,53,15,0.35),rgba(15,23,42,0.95));">
+              <div>
+                <div class="text-sm font-black text-amber-300 flex items-center gap-2">⚡ 5-Minute Flash Markets <span class="tag tag-live">LIVE</span></div>
+                <div class="text-xs text-slate-300">Auto-settles every 5 minutes! Bet live Crypto prices (1.95x) or live ESPN game scoring (1.9x).</div>
               </div>
-              <div class="flex flex-col sm:flex-row gap-2 mb-3">
-                <input id="commMktInput" type="text" maxlength="120" placeholder="Ask a YES/NO question (e.g. Will Eagles cover this Sunday?)" class="flex-1" />
-                <button id="commMktCreateBtn" type="button" class="primary-btn shrink-0">+ Create Market</button>
+              <div class="text-right">
+                <div class="text-[10px] font-bold text-slate-400 uppercase">Current Round Ends In</div>
+                <div id="flashCountdownTxt" class="text-3xl font-black text-cyan-300 tabular">${flashClock}</div>
               </div>
-              ${filteredComm.length ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  ${filteredComm.map(m => {
-                    const bets = m.bets || [];
-                    const yesPool = bets.filter(b => b.side === 'YES').reduce((s, b) => s + Number(b.amount || 0), 0);
-                    const noPool = bets.filter(b => b.side === 'NO').reduce((s, b) => s + Number(b.amount || 0), 0);
-                    const total = yesPool + noPool;
-                    const resolved = m.status === 'RESOLVED';
-                    return `<div class="game-card flex flex-col gap-2">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="tag ${resolved ? 'tag-emerald' : 'tag-cyan'}">${resolved ? `RESOLVED: ${esc(m.winner)}` : 'OPEN'}</span>
-                        <span class="text-[10px] text-slate-400">by @${esc(m.creator)}</span>
+            </div>
+
+            ${flashBets.length ? `
+              <div class="panel mb-3">
+                <div class="font-black text-sm mb-2 text-emerald-300">🟢 Your Active Flash Tickets (${flashBets.length})</div>
+                <div class="space-y-2">
+                  ${flashBets.map(b => {
+                    const leftS = Math.max(0, Math.round((b.endsAt - Date.now()) / 1000));
+                    const curTxt = b.type === 'CRYPTO'
+                      ? `Now: $${(flashCryptoPrices[b.symbol]?.price || b.entryPrice).toLocaleString()}`
+                      : `Entry Total: ${b.entryTotal} pts`;
+                    return `<div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <div class="font-black text-white truncate">${esc(b.label)} <span class="tag tag-cyan !py-0 !px-1 !text-[9px] ml-1">${esc(b.side)}</span></div>
+                        <div class="text-[10.5px] text-slate-400">Wager ${fmtMoney(b.amount)} → To Pay <strong class="text-emerald-400">${fmtMoney(b.amount * b.mult)}</strong> • ${curTxt}</div>
                       </div>
-                      <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
-                      <div class="flex justify-between text-[11px] font-bold">
-                        <span class="text-emerald-400">YES: ${fmtMoney(yesPool)}</span>
-                        <span class="text-slate-400">Pool: ${fmtMoney(total)}</span>
-                        <span class="text-rose-400">NO: ${fmtMoney(noPool)}</span>
-                      </div>
-                      ${!resolved ? `
-                        <div class="grid grid-cols-2 gap-1.5 mt-auto">
-                          <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="YES">
-                            <span class="text-[11px] font-black text-emerald-300">Bet YES ($25)</span>
-                          </button>
-                          <button type="button" class="odds-btn !min-h-[38px]" data-cm-bet="${esc(m.id)}" data-side="NO">
-                            <span class="text-[11px] font-black text-rose-300">Bet NO ($25)</span>
-                          </button>
-                        </div>` : ''}
-                      ${adminUnlocked ? `
-                        <div class="flex gap-1.5 pt-2 border-t border-slate-800 flex-wrap">
-                          ${!resolved ? `
-                            <button type="button" class="primary-btn !py-1 !px-2 !text-[10px]" data-cm-resolve="${esc(m.id)}" data-win="YES">Resolve YES</button>
-                            <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-300" data-cm-resolve="${esc(m.id)}" data-win="NO">Resolve NO</button>` : ''}
-                          <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-400 ml-auto" data-cm-del="${esc(m.id)}">🗑️ Delete</button>
-                        </div>` : ''}
+                      <span class="tag tag-amber tabular shrink-0">${Math.floor(leftS / 60)}:${String(leftS % 60).padStart(2, '0')}</span>
                     </div>`;
                   }).join('')}
-                </div>` : `<div class="text-center py-6 text-slate-400 text-xs">No community markets yet. Create one above!</div>`}
-            </div>` : `
-            ${filtered.length ? `
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                ${filtered.map(m => {
-                  const isPoly = m.source === 'POLYMARKET';
-                  const yesPct = Math.round((m.yesPrice ?? 0.5) * 100);
-                  const noPct = 100 - yesPct;
-                  const volTxt = fmtVol(m.volume);
+                </div>
+              </div>` : ''}
+
+            <div class="panel mb-3">
+              <div class="font-black text-sm mb-2.5 flex items-center gap-2">₿ Live 5-Min Crypto Markets <span class="tag tag-emerald">1.95x Payout</span></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                ${Object.entries(flashCryptoPrices).map(([sym, c]) => {
+                  const delta = c.price - c.startPrice;
+                  const up = delta >= 0;
+                  const fmtP = (v) => sym === 'DOGE' ? `$${Number(v).toFixed(4)}` : `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                   return `<div class="game-card flex flex-col gap-2">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="tag ${isPoly ? 'tag-cyan' : 'tag-emerald'}">${isPoly ? 'POLY' : esc(m.league)}</span>
-                      <span class="text-[10px] text-slate-400 font-bold">${esc(m.statusText || 'Open')}${volTxt ? ` • ${esc(volTxt)}` : ''}</span>
+                    <div class="flex items-center justify-between">
+                      <span class="font-black text-sm text-white">${c.icon} ${esc(c.name)} (${sym})</span>
+                      <span class="tag ${up ? 'tag-emerald' : 'tag-live'} !py-0 !px-1.5 !text-[9.5px]">${up ? '▲' : '▼'} ${up ? '+' : ''}${sym === 'DOGE' ? delta.toFixed(4) : delta.toFixed(2)}</span>
                     </div>
-                    <div class="font-black text-sm leading-snug text-white">${esc(m.question)}</div>
-                    <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
-                      <div style="width:${yesPct}%;background:var(--emerald);"></div>
-                      <div style="width:${noPct}%;background:var(--rose);"></div>
+                    <div>
+                      <div class="text-[10px] text-slate-400">Live Price</div>
+                      <div class="text-xl font-black text-white tabular">${fmtP(c.price)}</div>
+                      <div class="text-[10px] text-slate-400">Target: ${fmtP(c.startPrice)}</div>
                     </div>
                     <div class="grid grid-cols-2 gap-1.5 mt-auto">
-                      <button type="button" class="odds-btn !min-h-[40px]" data-buy-mkt="${esc(m.id)}" data-side="YES" ${m.isLocked ? 'disabled' : ''}>
-                        <span class="text-[10px] text-emerald-300 font-black">YES ${yesPct}¢</span>
-                        <span class="text-[9.5px] text-slate-400">Buy $${marketOrderAmt}</span>
+                      <button type="button" class="odds-btn !min-h-[38px]" data-flash-crypto="${sym}" data-side="HIGHER">
+                        <span class="text-[10.5px] font-black text-emerald-300">▲ HIGHER</span>
+                        <span class="text-[9.5px] text-slate-400">$${marketOrderAmt}</span>
                       </button>
-                      <button type="button" class="odds-btn !min-h-[40px]" data-buy-mkt="${esc(m.id)}" data-side="NO" ${m.isLocked ? 'disabled' : ''}>
-                        <span class="text-[10px] text-rose-300 font-black">NO ${noPct}¢</span>
-                        <span class="text-[9.5px] text-slate-400">Buy $${marketOrderAmt}</span>
+                      <button type="button" class="odds-btn !min-h-[38px]" data-flash-crypto="${sym}" data-side="LOWER">
+                        <span class="text-[10.5px] font-black text-rose-300">▼ LOWER</span>
+                        <span class="text-[9.5px] text-slate-400">$${marketOrderAmt}</span>
                       </button>
                     </div>
                   </div>`;
                 }).join('')}
-              </div>` : `<div class="panel text-center py-8 text-slate-400 text-xs">No markets match your filter.</div>`}
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="font-black text-sm mb-2.5 flex items-center gap-2">🏟️ Live 5-Min ESPN Scoring Markets <span class="tag tag-cyan">1.90x Payout</span></div>
+              ${liveGames.length ? `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  ${liveGames.map(g => {
+                    const tot = (Number(g.home?.score) || 0) + (Number(g.away?.score) || 0);
+                    return `<div class="game-card flex flex-col gap-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="tag tag-cyan">${esc(g.league)}</span>
+                        <span class="tag tag-live">${esc(g.statusText)}</span>
+                      </div>
+                      <div class="font-black text-sm text-white">${esc(g.away.abbr)} ${g.away.score} – ${g.home.score} ${esc(g.home.abbr)}</div>
+                      <div class="text-xs text-slate-300">Will either team score in the next <strong>5 minutes</strong>? <span class="text-slate-500">(Total now: ${tot})</span></div>
+                      <div class="grid grid-cols-2 gap-1.5 mt-auto">
+                        <button type="button" class="odds-btn !min-h-[38px]" data-flash-espn="${esc(g.id)}" data-side="YES">
+                          <span class="text-[10.5px] font-black text-emerald-300">YES (Scores)</span>
+                          <span class="text-[9.5px] text-slate-400">$${marketOrderAmt}</span>
+                        </button>
+                        <button type="button" class="odds-btn !min-h-[38px]" data-flash-espn="${esc(g.id)}" data-side="NO">
+                          <span class="text-[10.5px] font-black text-rose-300">NO (Scoreless)</span>
+                          <span class="text-[9.5px] text-slate-400">$${marketOrderAmt}</span>
+                        </button>
+                      </div>
+                    </div>`;
+                  }).join('')}
+                </div>` : `<div class="text-center py-6 text-slate-400 text-xs">No live ESPN games right now — try the 24/7 Live Crypto markets above!</div>`}
+            </div>
+          ` : isCommTab ? `
+            <div class="panel space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <div class="font-black text-sm">🔮 Community Prediction Markets</div>
+                  <div class="text-xs text-slate-400">Create custom YES/NO questions for friends to bet on ($25 per bet).</div>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <input id="commMktInput" type="text" maxlength="120" placeholder="e.g. Will Jalen Hurts rush for a TD tonight?" class="flex-1" />
+                <button id="commMktCreateBtn" type="button" class="primary-btn shrink-0">+ Create</button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                ${filteredComm.length ? filteredComm.map(m => {
+                  const bets = m.bets || [];
+                  const yesPool = bets.filter(b => b.side === 'YES').reduce((s, b) => s + Number(b.amount || 0), 0);
+                  const noPool = bets.filter(b => b.side === 'NO').reduce((s, b) => s + Number(b.amount || 0), 0);
+                  return `<div class="game-card space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="tag ${m.status === 'RESOLVED' ? 'tag-emerald' : 'tag-cyan'}">${esc(m.status)}</span>
+                      <span class="text-[10px] text-slate-400">by @${esc(m.creator)}</span>
+                    </div>
+                    <div class="font-black text-sm text-white">${esc(m.question)}</div>
+                    <div class="text-[11px] text-slate-400">YES Pool: <strong class="text-emerald-400">${fmtMoney(yesPool)}</strong> • NO Pool: <strong class="text-rose-400">${fmtMoney(noPool)}</strong></div>
+                    ${m.status === 'RESOLVED' ? `<div class="text-xs font-black text-emerald-300">Winner: ${esc(m.winner)}</div>` : `
+                      <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" class="odds-btn !min-h-[36px]" data-cm-bet="${esc(m.id)}" data-side="YES"><span class="text-emerald-300 font-black">YES ($25)</span></button>
+                        <button type="button" class="odds-btn !min-h-[36px]" data-cm-bet="${esc(m.id)}" data-side="NO"><span class="text-rose-300 font-black">NO ($25)</span></button>
+                      </div>
+                      ${adminUnlocked ? `<div class="flex gap-1 pt-1 border-t border-slate-800">
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-emerald-300 flex-1" data-cm-resolve="${esc(m.id)}" data-win="YES">Resolve YES</button>
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-rose-300 flex-1" data-cm-resolve="${esc(m.id)}" data-win="NO">Resolve NO</button>
+                        <button type="button" class="ghost-btn !py-1 !px-2 !text-[10px] !text-slate-400" data-cm-del="${esc(m.id)}">🗑️</button>
+                      </div>` : ''}
+                    `}
+                  </div>`;
+                }).join('') : `<div class="col-span-full text-center py-6 text-slate-400 text-xs">No community markets yet. Create one above!</div>`}
+              </div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${filtered.length ? filtered.map(m => {
+                const yesCents = Math.round(m.yesPrice * 100);
+                const noCents = Math.round(m.noPrice * 100);
+                return `<div class="game-card flex flex-col gap-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="tag ${m.source === 'POLYMARKET' ? 'tag-cyan' : 'tag-emerald'}">${esc(m.league)}</span>
+                    <span class="text-[10px] text-slate-400 font-bold">${esc(m.statusText)}</span>
+                  </div>
+                  <div class="font-black text-sm text-white leading-snug">${esc(m.question)}</div>
+                  ${renderMarketSparkline(m.id, yesCents)}
+                  <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex my-1">
+                    <div style="width:${yesCents}%;background:var(--emerald);"></div>
+                    <div style="width:${noCents}%;background:var(--rose);"></div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 mt-auto">
+                    <button type="button" class="odds-btn !min-h-[38px]" data-buy-mkt="${esc(m.id)}" data-side="YES" ${m.isLocked ? 'disabled' : ''}>
+                      <span class="text-[10px] text-slate-400">YES</span>
+                      <span class="font-black text-emerald-400">${yesCents}¢</span>
+                    </button>
+                    <button type="button" class="odds-btn !min-h-[38px]" data-buy-mkt="${esc(m.id)}" data-side="NO" ${m.isLocked ? 'disabled' : ''}>
+                      <span class="text-[10px] text-slate-400">NO</span>
+                      <span class="font-black text-rose-400">${noCents}¢</span>
+                    </button>
+                  </div>
+                </div>`;
+              }).join('') : `<div class="col-span-full panel text-center py-8 text-slate-400 text-xs">No markets match your filter.</div>`}
+            </div>
           `}
         `;
       }
@@ -3668,9 +4701,9 @@
         const acc = getCurrentAccount();
         if (!acc) {
           return `<div class="panel text-center py-10">
-            <div class="text-4xl mb-2">🛍️</div>
-            <div class="font-black text-base mb-1">Cosmetics Shop</div>
-            <div class="text-xs text-slate-400 mb-4">Sign in to spend your All-Time Funds on site themes, account icons &amp; username tags!</div>
+            <div class="text-3xl mb-2">🛍️</div>
+            <div class="font-black text-base mb-1">Sign in to visit the Cosmetics Shop</div>
+            <div class="text-xs text-slate-400 mb-4">Buy themes, athlete/celeb icons, and username tags with your All-Time Funds.</div>
             <button id="goAuthBtn" type="button" class="primary-btn">Sign In / Create Account</button>
           </div>`;
         }
@@ -3794,28 +4827,141 @@
         return `<div class="${sizeCls} rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center text-xs font-black text-cyan-300 shrink-0">${esc(initials)}</div>`;
       }
 
+      /* =========================================================================
+         CARD & UNO HELPERS (Blackjack, Poker, Baccarat, UNO)
+         ========================================================================= */
+      function buildDeck() {
+        const suits = ['♠', '♥', '♦', '♣'];
+        const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const deck = [];
+        suits.forEach(s => ranks.forEach(r => deck.push({ r, s })));
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        return deck;
+      }
+
+      function evalBJ(hand) {
+        let total = 0, aces = 0;
+        (hand || []).forEach(c => {
+          if (c.r === 'A') { total += 11; aces++; }
+          else if (['K', 'Q', 'J', '10'].includes(c.r)) total += 10;
+          else total += Number(c.r) || 0;
+        });
+        while (total > 21 && aces > 0) { total -= 10; aces--; }
+        return total;
+      }
+
+      function renderCardHTML(c, hidden = false) {
+        if (hidden || !c) {
+          return `<div class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 border-2 border-cyan-500/40 flex items-center justify-center text-cyan-400/60 font-black text-lg shadow-md">🂠</div>`;
+        }
+        const isRed = c.s === '♥' || c.s === '♦';
+        return `<div class="w-10 h-14 sm:w-12 sm:h-16 rounded-lg bg-white border border-slate-300 flex flex-col items-center justify-center font-black shadow-md ${isRed ? 'text-rose-600' : 'text-slate-900'}">
+          <span class="text-xs sm:text-sm leading-none">${esc(c.r)}</span>
+          <span class="text-sm sm:text-base leading-none">${esc(c.s)}</span>
+        </div>`;
+      }
+
+      function evalPoker7(cards) {
+        const rankMap = { '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14 };
+        const vals = (cards || []).map(c => rankMap[c.r] || 0).filter(Boolean).sort((a, b) => b - a);
+        const suitCnt = {};
+        const valCnt = {};
+        (cards || []).forEach(c => {
+          const v = rankMap[c.r] || 0;
+          if (!v) return;
+          suitCnt[c.s] = (suitCnt[c.s] || 0) + 1;
+          valCnt[v] = (valCnt[v] || 0) + 1;
+        });
+        const isFlush = Object.values(suitCnt).some(n => n >= 5);
+        const uniq = Array.from(new Set(vals));
+        if (uniq.includes(14)) uniq.push(1);
+        let straightHigh = 0;
+        for (let i = 0; i <= uniq.length - 5; i++) {
+          if (uniq[i] - uniq[i + 4] === 4) { straightHigh = uniq[i]; break; }
+        }
+        const groups = Object.entries(valCnt).map(([v, cnt]) => ({ v: Number(v), cnt })).sort((a, b) => b.cnt - a.cnt || b.v - a.v);
+        const top = groups[0] || { v: 0, cnt: 0 };
+        const sec = groups[1] || { v: 0, cnt: 0 };
+        const kicker = (vals[0] || 0) * 15 + (vals[1] || 0);
+        if (isFlush && straightHigh) return { score: 800000 + straightHigh * 100, label: 'Straight Flush' };
+        if (top.cnt === 4) return { score: 700000 + top.v * 1000 + (sec.v || 0), label: 'Four of a Kind' };
+        if (top.cnt === 3 && sec.cnt >= 2) return { score: 600000 + top.v * 1000 + sec.v, label: 'Full House' };
+        if (isFlush) return { score: 500000 + kicker, label: 'Flush' };
+        if (straightHigh) return { score: 400000 + straightHigh * 100, label: 'Straight' };
+        if (top.cnt === 3) return { score: 300000 + top.v * 1000 + kicker, label: 'Three of a Kind' };
+        if (top.cnt === 2 && sec.cnt === 2) return { score: 200000 + Math.max(top.v, sec.v) * 1000 + Math.min(top.v, sec.v) * 20, label: 'Two Pair' };
+        if (top.cnt === 2) return { score: 100000 + top.v * 1000 + kicker, label: 'One Pair' };
+        return { score: kicker, label: 'High Card' };
+      }
+
+      function buildUnoDeck() {
+        const colors = ['R', 'Y', 'G', 'B'];
+        const vals = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'SKIP', 'REV', '+2'];
+        const deck = [];
+        colors.forEach(c => {
+          vals.forEach(v => {
+            deck.push({ c, v });
+            if (v !== '0') deck.push({ c, v });
+          });
+        });
+        for (let i = 0; i < 4; i++) {
+          deck.push({ c: 'W', v: 'WILD' });
+          deck.push({ c: 'W', v: '+4' });
+        }
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        return deck;
+      }
+
+      function canPlayUno(card, topCard, activeColor) {
+        if (!card || !topCard) return false;
+        if (card.c === 'W') return true;
+        if (card.c === activeColor) return true;
+        if (card.v === topCard.v) return true;
+        return false;
+      }
+
+      function unoColorName(c) {
+        return c === 'R' ? 'Red' : c === 'Y' ? 'Yellow' : c === 'G' ? 'Green' : c === 'B' ? 'Blue' : 'Wild';
+      }
+
+      function renderUnoCardHTML(card, opts = {}) {
+        if (!card) return '';
+        const bg = card.c === 'R' ? 'bg-rose-600 border-rose-300 text-white'
+          : card.c === 'Y' ? 'bg-amber-400 border-amber-100 text-slate-950'
+          : card.c === 'G' ? 'bg-emerald-600 border-emerald-300 text-white'
+          : card.c === 'B' ? 'bg-sky-600 border-sky-300 text-white'
+          : 'bg-gradient-to-br from-rose-500 via-amber-400 to-sky-500 border-white text-slate-950';
+        const isPlayable = !!opts.playable;
+        const interactive = opts.onClickAttr !== undefined;
+        const cls = `w-11 h-16 sm:w-12 sm:h-18 rounded-xl border-2 font-black text-xs sm:text-sm flex flex-col items-center justify-center shadow-lg transition-all ${bg} ${interactive ? (isPlayable ? 'cursor-pointer hover:-translate-y-1.5 ring-2 ring-white/80' : 'opacity-45 cursor-not-allowed') : ''}`;
+        if (interactive) {
+          return `<button type="button" class="${cls}" ${opts.onClickAttr}="${opts.idx}" ${isPlayable ? '' : 'disabled'}><span>${esc(card.v)}</span></button>`;
+        }
+        return `<div class="${cls}"><span>${esc(card.v)}</span></div>`;
+      }
+
       function getLiveCashoutOffer(bet) {
         try {
           if (!bet || bet.status !== 'PENDING') return 0;
-          const stake = Number(bet.stake) || 0;
           const payout = Number(bet.payout) || 0;
           const legs = bet.legs || [];
-          if (!legs.length || stake <= 0) return 0;
-          const gList = Array.isArray(games) ? games : [];
+          if (!legs.length || payout <= 0) return 0;
           let prob = 1;
-          for (const leg of legs) {
-            if (leg.status === 'WON') { prob *= 0.99; continue; }
-            if (leg.status === 'LOST') return 0;
-            const g = gList.find(x => x.id === leg.gameId);
-            if (!g || g.state === 'pre') { prob *= 0.48; continue; }
-            if (g.state === 'in') {
-              const hp = Number(g.odds?.homeProb) || 0.5;
-              const ap = Number(g.odds?.awayProb) || 0.5;
-              if (leg.market === 'ml' || leg.market === 'spread') {
-                prob *= (leg.side === 'home' ? hp : ap);
-              } else {
-                prob *= 0.5;
-              }
+          for (const l of legs) {
+            if (l.status === 'WON') continue;
+            if (l.status === 'LOST') return 0;
+            const g = games.find(x => x.id === l.gameId);
+            if (!g || g.state === 'pre') {
+              prob *= Math.max(0.1, Math.min(0.9, 1 / amToDec(l.odds)));
+            } else if (g.state === 'in' && l.market === 'ml') {
+              const p = l.side === 'home' ? (g.odds?.homeProb ?? 0.5) : (g.odds?.awayProb ?? 0.5);
+              prob *= Math.max(0.05, Math.min(0.95, p));
             } else {
               prob *= 0.5;
             }
@@ -3902,27 +5048,10 @@
       }
 
       function getRandomBots(count = 3) {
-        const pool = [
-          { name: 'LeBron James', img: 'https://a.espncdn.com/i/headshots/nba/players/full/1966.png', style: 'shark' },
-          { name: 'Stephen Curry', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3975.png', style: 'gambler' },
-          { name: 'Patrick Mahomes', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png', style: 'shark' },
-          { name: 'Jalen Hurts', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/4040715.png', style: 'nit' },
-          { name: 'Saquon Barkley', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3929645.png', style: 'gambler' },
-          { name: 'Joel Embiid', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3059318.png', style: 'shark' },
-          { name: 'Bryce Harper', img: 'https://a.espncdn.com/i/headshots/mlb/players/full/30951.png', style: 'gambler' },
-          { name: 'Shohei Ohtani', img: 'https://a.espncdn.com/i/headshots/mlb/players/full/39832.png', style: 'shark' },
-          { name: 'Josh Allen', img: 'https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png', style: 'gambler' },
-          { name: 'Kevin Durant', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3202.png', style: 'nit' },
-          { name: 'Giannis', img: 'https://a.espncdn.com/i/headshots/nba/players/full/3032977.png', style: 'gambler' },
-          { name: 'Madison Beer', img: './celebs/madison.jpg', style: 'gambler' },
-          { name: 'Shakira', img: './celebs/shakira.jpg', style: 'shark' },
-          { name: 'Kim Kardashian', img: './celebs/kim.jpg', style: 'nit' },
-          { name: 'Sydney Sweeney', img: './celebs/sydney.jpg', style: 'gambler' },
-          { name: 'Joe Biden', img: './celebs/biden.jpg', style: 'nit' },
-          { name: 'Barack Obama', img: './celebs/obama.jpg', style: 'shark' },
-          { name: 'Livvy Dunne', img: './celebs/livvy.jpg', style: 'gambler' },
-          { name: 'Megan Fox', img: './celebs/megan.jpg', style: 'gambler' }
-        ];
+        const styles = ['shark', 'gambler', 'nit'];
+        const pool = SHOP_ICONS
+          .filter(ic => (ic.cat === 'ATHLETE' || ic.cat === 'CELEB') && ic.img)
+          .map((ic, i) => ({ name: ic.name, img: ic.img, style: styles[i % styles.length] }));
         for (let i = pool.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -5057,30 +6186,34 @@
             <input id="adminAnnInput" type="text" maxlength="200" value="${esc(curAnn)}" placeholder="Broadcast a live banner to all players..." />
             <div class="flex gap-2 flex-wrap">
               <button id="adminSaveAnnBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Publish Announcement</button>
-              <button id="adminClearAnnBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Clear Banner</button>
+              <button id="adminClearAnnBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Clear</button>
             </div>
           </div>
 
-          <!-- CHANGE LOG POPUP -->
-          <div class="panel mb-3 space-y-2.5">
-            <div class="font-black text-sm">📋 What's New — Change Log Popup</div>
-            <textarea id="adminChangelogInput" rows="3" placeholder="Enter patch notes shown when players open the site..." class="w-full rounded-lg bg-[#0b1324] border border-slate-700 text-slate-100 p-2 text-xs outline-none">${esc(curChangelog)}</textarea>
-            <div class="flex gap-2 flex-wrap">
-              <button id="adminSaveChangelogBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Publish Change Log</button>
-              <button id="adminPreviewChangelogBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs">Preview Popup</button>
-              <button id="adminClearChangelogBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Clear</button>
-            </div>
-          </div>
-
-          <!-- GAME OF THE DAY & SITE BASE THEME -->
+          <!-- SPECIAL EVENT PROFIT BOOST & SITE BASE THEME -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-            <div class="panel space-y-2.5">
-              <div class="font-black text-sm">⭐ Game of the Day (+5% Payout Bonus)</div>
-              <select id="adminGotdSelect">
-                <option value="">— None —</option>
-                ${games.map(g => `<option value="${esc(g.id)}" ${g.id === gameOfTheDayId ? 'selected' : ''}>[${esc(g.league)}] ${esc(g.away.shortName)} @ ${esc(g.home.shortName)}</option>`).join('')}
-              </select>
-              <button id="adminSaveGotdBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Save Game of the Day</button>
+            <div class="panel space-y-2.5 !border-amber-400/50">
+              <div class="font-black text-sm text-amber-300">🎉 Special Event Profit Boost</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] font-bold text-slate-400">Apply Boost To</label>
+                  <select id="adminEventBoostMode">
+                    <option value="none" ${eventBoost.mode === 'none' ? 'selected' : ''}>— Off (None) —</option>
+                    <option value="sportsbook" ${eventBoost.mode === 'sportsbook' ? 'selected' : ''}>🏟️ All Sportsbook Bets</option>
+                    <option value="casino" ${eventBoost.mode === 'casino' ? 'selected' : ''}>🎰 All Casino Games</option>
+                    <option value="both" ${eventBoost.mode === 'both' ? 'selected' : ''}>🔥 Both (Site-Wide)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[10px] font-bold text-slate-400">Boost % (Profit)</label>
+                  <input id="adminEventBoostPct" type="number" min="0" max="500" step="5" value="${Number(eventBoost.pct) || 25}" />
+                </div>
+              </div>
+              <input id="adminEventBoostLabel" type="text" maxlength="60" value="${esc(eventBoost.label || '')}" placeholder="Event name (e.g. Super Bowl Sunday, Double Money Friday)" />
+              <div class="flex gap-2 flex-wrap">
+                <button id="adminSaveEventBoostBtn" type="button" class="primary-btn !py-1.5 !px-3 !text-xs">Activate Event Boost</button>
+                <button id="adminClearEventBoostBtn" type="button" class="ghost-btn !py-1.5 !px-3 !text-xs !text-rose-400">Turn Off</button>
+              </div>
             </div>
 
             <div class="panel space-y-2.5">
@@ -5177,6 +6310,7 @@
         else if (activeTab === 'news') html = renderNewsPage();
         else if (activeTab === 'mybets') html = renderMyBets();
         else if (activeTab === 'casino') html = renderCasino();
+        else if (activeTab === 'games') html = renderMoyerTrivia();
         else if (activeTab === 'shop') html = renderShopPage();
         else if (activeTab === 'community') html = renderCommunityPage();
         else if (activeTab === 'leaderboard') html = renderLeaderboard();
@@ -5280,6 +6414,7 @@
               </div>
 
               <button id="openLoanBtn" type="button" class="ghost-btn w-full !py-2 !border-amber-400/50 !text-amber-200">🏦 Emergency Loan</button>
+              <button id="openAdminBtn" type="button" class="ghost-btn w-full !py-2 !border-cyan-400/50 !text-cyan-300">🛡️ Admin Panel</button>
               <button id="logoutBtn" type="button" class="ghost-btn w-full !py-2 !text-rose-400">Sign Out</button>
             </div>
           `;
@@ -5298,6 +6433,7 @@
                 <button id="doLoginBtn" type="button" class="primary-btn !py-2">Sign In</button>
                 <button id="doRegisterBtn" type="button" class="ghost-btn !py-2">Create Account</button>
               </div>
+              <button id="openAdminBtn" type="button" class="ghost-btn w-full !py-2 !border-cyan-400/50 !text-cyan-300 mt-1">🛡️ Admin Panel</button>
             </div>
           `;
         }
@@ -5516,10 +6652,11 @@
         let dec = 1;
         if (isParlay) slip.forEach(l => { dec *= amToDec(l.odds); });
         const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
+        const evMult = getSportsbookEventMult();
         const estStake = 50;
         const estPay = isParlay
-          ? +(estStake * dec * (hasGotd ? 1.05 : 1)).toFixed(2)
-          : +slip.reduce((sum, l) => sum + estStake * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.05 : 1), 0).toFixed(2);
+          ? +(estStake * dec * (hasGotd ? 1.25 : 1) * evMult).toFixed(2)
+          : +slip.reduce((sum, l) => sum + estStake * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.25 : 1) * evMult, 0).toFixed(2);
 
         footer.innerHTML = `
           <div class="space-y-2.5">
@@ -5527,7 +6664,8 @@
               <label class="text-xs font-bold text-slate-300" for="slipStakeInput">${isParlay ? 'Parlay Wager ($)' : 'Wager per Pick ($)'}</label>
               <input id="slipStakeInput" type="number" min="1" value="${estStake}" class="!w-28 !py-1.5 text-right font-bold" />
             </div>
-            ${hasGotd ? `<div class="text-[10.5px] font-black text-amber-300">⭐ Game of the Day +5% Payout Bonus Applied!</div>` : ''}
+            ${hasGotd ? `<div class="text-[10.5px] font-black text-amber-300">⭐ Game of the Day +25% Profit Boost Applied!</div>` : ''}
+            ${evMult > 1 ? `<div class="text-[10.5px] font-black text-cyan-300">🎉 Special Event +${eventBoost.pct}% Profit Boost Applied!</div>` : ''}
             <div class="flex justify-between text-xs text-slate-400">
               <span>Estimated Payout:</span>
               <strong id="slipEstPayTxt" class="text-emerald-400 tabular">${fmtMoney(estPay)}</strong>
@@ -5593,6 +6731,24 @@
 
         const lgBtn = el.closest('[data-league]');
         if (lgBtn) { leagueFilter = lgBtn.dataset.league; render(); return; }
+
+        if (el.closest('#sportsbookLiveToggleBtn')) {
+          sportsbookLiveOnly = !sportsbookLiveOnly;
+          render();
+          return;
+        }
+        if (el.closest('#sportsbookSearchClearBtn')) {
+          sportsbookSearch = '';
+          render();
+          return;
+        }
+        if (el.closest('#sportsbookResetFiltersBtn')) {
+          sportsbookLiveOnly = false;
+          sportsbookSearch = '';
+          leagueFilter = 'ALL';
+          render();
+          return;
+        }
 
         const pLgBtn = el.closest('[data-player-league]');
         if (pLgBtn) {
@@ -5745,23 +6901,61 @@
         if (mktAmtBtn) { marketOrderAmt = Math.max(1, Number(mktAmtBtn.dataset.mktAmt) || 25); render(); return; }
         if (el.closest('#syncPolymarketBtn')) { syncPolymarket(true); return; }
 
-        const buyMkt = el.closest('[data-buy-mkt]');
-        if (buyMkt) {
+        const flashCryptoBtn = el.closest('[data-flash-crypto]');
+        if (flashCryptoBtn) {
           const acc = getCurrentAccount();
           if (!acc) { openAuthModal(); return; }
-          const m = [...polymarketMarkets, ...markets].find(x => x.id === buyMkt.dataset.buyMkt);
-          if (!m || m.isLocked) return;
-          const side = buyMkt.dataset.side === 'NO' ? 'NO' : 'YES';
-          const price = side === 'YES' ? m.yesPrice : m.noPrice;
+          const sym = flashCryptoBtn.dataset.flashCrypto;
+          const side = flashCryptoBtn.dataset.side === 'LOWER' ? 'LOWER' : 'HIGHER';
           const cost = Math.max(1, Number(marketOrderAmt) || 25);
           if ((Number(acc.balance) || 0) < cost) { toast(`Need ${fmtMoney(cost)} in bankroll.`, 'error'); return; }
-          const shares = +(cost / Math.max(0.01, price)).toFixed(2);
-          updateCurrentAccount(a => {
-            a.balance = +((Number(a.balance) || 0) - cost).toFixed(2);
-            if (!Array.isArray(a.positions)) a.positions = [];
-            a.positions.unshift({ marketId: m.id, source: m.source || 'ESPN', question: m.question, side, shares, avgPrice: price });
+          const coin = flashCryptoPrices[sym];
+          if (!coin) return;
+          updateCurrentAccount(a => { a.balance = +((Number(a.balance) || 0) - cost).toFixed(2); });
+          const endsAt = (flashRoundId + 1) * FLASH_ROUND_MS;
+          flashBets.unshift({
+            id: `fc_${Date.now()}`,
+            type: 'CRYPTO',
+            symbol: sym,
+            label: `${sym} ${side} than $${coin.price}`,
+            side,
+            entryPrice: coin.price,
+            amount: cost,
+            mult: 1.95,
+            endsAt
           });
-          toast(`Bought ${shares} ${side} shares for ${fmtMoney(cost)}!`, 'success');
+          saveFlashBets();
+          toast(`⚡ Flash Bet placed: ${sym} ${side} ($${cost})`, 'success');
+          render();
+          return;
+        }
+
+        const flashEspnBtn = el.closest('[data-flash-espn]');
+        if (flashEspnBtn) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const gid = flashEspnBtn.dataset.flashEspn;
+          const side = flashEspnBtn.dataset.side === 'NO' ? 'NO' : 'YES';
+          const cost = Math.max(1, Number(marketOrderAmt) || 25);
+          if ((Number(acc.balance) || 0) < cost) { toast(`Need ${fmtMoney(cost)} in bankroll.`, 'error'); return; }
+          const g = games.find(x => x.id === gid);
+          if (!g) return;
+          const entryTotal = (Number(g.home?.score) || 0) + (Number(g.away?.score) || 0);
+          updateCurrentAccount(a => { a.balance = +((Number(a.balance) || 0) - cost).toFixed(2); });
+          const endsAt = Date.now() + FLASH_ROUND_MS;
+          flashBets.unshift({
+            id: `fe_${Date.now()}`,
+            type: 'ESPN',
+            gameId: gid,
+            label: `${g.away.abbr} vs ${g.home.abbr}: Score in 5m?`,
+            side,
+            entryTotal,
+            amount: cost,
+            mult: 1.9,
+            endsAt
+          });
+          saveFlashBets();
+          toast(`⚡ ESPN Flash Bet placed: ${side} ($${cost})`, 'success');
           render();
           return;
         }
@@ -5796,6 +6990,36 @@
             a.positions.splice(idx, 1);
             toast(`Cashed out ${fmtMoney(val)}`, 'success');
           });
+          render();
+          return;
+        }
+
+        const buyMkt = el.closest('[data-buy-mkt]');
+        if (buyMkt) {
+          const acc = getCurrentAccount();
+          if (!acc) { openAuthModal(); return; }
+          const mktId = buyMkt.dataset.buyMkt;
+          const side = buyMkt.dataset.side === 'NO' ? 'NO' : 'YES';
+          const m = [...polymarketMarkets, ...markets].find(x => x.id === mktId);
+          if (!m || m.isLocked) return;
+          const cost = Math.max(1, Number(marketOrderAmt) || 25);
+          if ((Number(acc.balance) || 0) < cost) { toast(`Need ${fmtMoney(cost)} in bankroll.`, 'error'); return; }
+          const price = side === 'YES' ? m.yesPrice : m.noPrice;
+          const shares = +(cost / Math.max(0.01, price)).toFixed(2);
+          updateCurrentAccount(a => {
+            a.balance = +((Number(a.balance) || 0) - cost).toFixed(2);
+            if (!Array.isArray(a.positions)) a.positions = [];
+            a.positions.unshift({
+              marketId: m.id,
+              source: m.source || 'ESPN',
+              question: m.question,
+              side,
+              shares,
+              avgPrice: price,
+              ts: Date.now()
+            });
+          });
+          toast(`📈 Bought ${shares} ${side} shares @ ${Math.round(price * 100)}¢ (${fmtMoney(cost)})`, 'success');
           render();
           return;
         }
@@ -5842,6 +7066,12 @@
           document.getElementById('authModal')?.classList.add('hidden');
           loanDismissedThisSession = false;
           checkLowBalanceLoanModal(true);
+          return;
+        }
+        if (el.closest('#openAdminBtn')) {
+          document.getElementById('authModal')?.classList.add('hidden');
+          activeTab = 'admin';
+          render();
           return;
         }
         if (el.closest('#loanFromAllTimeBtn')) {
@@ -5970,9 +7200,11 @@
               let dec = 1;
               slip.forEach(l => { dec *= amToDec(l.odds); });
               const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
-              if (hasGotd) dec *= 1.05;
+              if (hasGotd) dec *= 1.25;
+              const evMult = getSportsbookEventMult();
+              if (evMult > 1) dec *= evMult;
               a.bets.unshift({
-                title: `${slip.length}-Leg Parlay${hasGotd ? ' (+5% GOTD)' : ''}`,
+                title: `${slip.length}-Leg Parlay${hasGotd ? ' (+25% GOTD)' : ''}${evMult > 1 ? ` (+${eventBoost.pct}% EVENT)` : ''}`,
                 stake, payout: +(stake * dec).toFixed(2), status: 'PENDING', ts: Date.now(),
                 legs: slip.map(l => ({ ...l, status: 'PENDING' }))
               });
@@ -5980,9 +7212,11 @@
               slip.forEach(l => {
                 let dec = amToDec(l.odds);
                 const isGotd = gameOfTheDayId && l.gameId === gameOfTheDayId;
-                if (isGotd) dec *= 1.05;
+                if (isGotd) dec *= 1.25;
+                const evMult = getSportsbookEventMult();
+                if (evMult > 1) dec *= evMult;
                 a.bets.unshift({
-                  title: `${l.label}${isGotd ? ' (+5% GOTD)' : ''}`,
+                  title: `${l.label}${isGotd ? ' (+25% GOTD)' : ''}${evMult > 1 ? ` (+${eventBoost.pct}% EVENT)` : ''}`,
                   stake, payout: +(stake * dec).toFixed(2), status: 'PENDING', ts: Date.now(),
                   legs: [{ ...l, status: 'PENDING' }]
                 });
@@ -7559,36 +8793,157 @@
         const tailBtn = el.closest('[data-tail-idx]');
         if (tailBtn) {
           const item = (window._fanSimLiveFeed || [])[Number(tailBtn.dataset.tailIdx)];
-          if (!item || !item.legs?.length) return;
+          if (!item || !(item.legs || []).length) return;
           item.legs.forEach(l => {
-            if (!slip.some(s => s.id === l.id)) slip.push({ ...l });
+            const id = l.id || `tail_${l.gameId}_${l.market}_${l.side}`;
+            if (!slip.some(s => s.id === id)) slip.push({ ...l, id, status: 'PENDING' });
           });
+          slipMode = item.legs.length > 1 ? 'parlay' : 'straight';
           updateHeader();
-          toast(`🤝 Tailed @${item.username}'s pick into your Slip!`, 'success');
           renderSlipModal();
           document.getElementById('slipModal')?.classList.remove('hidden');
+          toast(`🤝 Tailed @${item.username}'s pick into your Bet Slip!`, 'success');
           return;
         }
 
         const fadeBtn = el.closest('[data-fade-idx]');
         if (fadeBtn) {
           const item = (window._fanSimLiveFeed || [])[Number(fadeBtn.dataset.fadeIdx)];
-          if (!item || !item.legs?.length) return;
+          if (!item || !(item.legs || []).length) return;
+          let added = 0;
           item.legs.forEach(l => {
-            const oppSide = l.side === 'home' ? 'away' : l.side === 'away' ? 'home' : l.side === 'over' ? 'under' : 'over';
-            const fadeLeg = { ...l, id: `${l.id}_fade`, side: oppSide, label: `FADE: ${l.label}` };
-            if (!slip.some(s => s.id === fadeLeg.id)) slip.push(fadeLeg);
+            let oppSide = l.side === 'home' ? 'away' : l.side === 'away' ? 'home' : l.side === 'over' ? 'under' : l.side === 'under' ? 'over' : l.side;
+            let oppLine = l.market === 'spread' ? -(Number(l.line) || 0) : l.line;
+            let oppLabel = l.label;
+            const g = games.find(x => x.id === l.gameId);
+            if (l.market === 'ml' && g) oppLabel = `${oppSide === 'home' ? g.home.shortName : g.away.shortName} ML`;
+            else if (l.market === 'spread' && g) oppLabel = `${oppSide === 'home' ? g.home.shortName : g.away.shortName} ${oppLine > 0 ? '+' : ''}${oppLine}`;
+            else if (l.market === 'total') oppLabel = `${oppSide === 'over' ? 'Over' : 'Under'} ${oppLine}`;
+            else if (l.market === 'prop') oppLabel = `${l.playerName || ''} ${oppSide === 'over' ? 'O' : 'U'}${oppLine} ${l.stat || ''}`.trim();
+            const id = `fade_${l.gameId}_${l.market}_${oppSide}`;
+            if (!slip.some(s => s.id === id)) {
+              slip.push({ ...l, id, side: oppSide, line: oppLine, label: oppLabel, status: 'PENDING' });
+              added++;
+            }
           });
-          updateHeader();
-          toast(`🔥 Faded @${item.username}'s pick into your Slip!`, 'info');
-          renderSlipModal();
-          document.getElementById('slipModal')?.classList.remove('hidden');
+          if (added) {
+            slipMode = item.legs.length > 1 ? 'parlay' : 'straight';
+            updateHeader();
+            renderSlipModal();
+            document.getElementById('slipModal')?.classList.remove('hidden');
+            toast(`🔄 Faded @${item.username} — opposite side loaded into your Bet Slip!`, 'info');
+          }
           return;
         }
-
-        // --- TRIVIA & SPORTS WORDLE ---
+        // --- TRIVIA, HIGHER/LOWER & SPORTS WORDLE ---
         const trivModeBtn = el.closest('[data-trivia-mode]');
         if (trivModeBtn) { triviaMode = trivModeBtn.dataset.triviaMode; render(); return; }
+        const holLgBtn = el.closest('[data-hol-league]');
+        if (holLgBtn) { holLeague = holLgBtn.dataset.holLeague; startHigherLower(); render(); return; }
+        const holGuessBtn = el.closest('[data-hol-guess]');
+        if (holGuessBtn && holState && !holState.revealed) {
+          const g = holGuessBtn.dataset.holGuess;
+          const isHigher = holState.right.val >= holState.left.val;
+          const correct = (g === 'higher' && isHigher) || (g === 'lower' && !isHigher);
+          holState.revealed = true;
+          holState.lastCorrect = correct;
+          if (correct) {
+            holState.streak++;
+            if (holState.streak > holBest) {
+              holBest = holState.streak;
+              try { localStorage.setItem(STORAGE_HOL_BEST, String(holBest)); } catch (err) {}
+            }
+          } else {
+            holState.gameOver = true;
+          }
+          render();
+          return;
+        }
+        if (el.closest('#holNextBtn') && holState && holState.revealed && !holState.gameOver) {
+          const { left, right } = pickHolPair(holState.right);
+          holState.left = left;
+          holState.right = right;
+          holState.revealed = false;
+          holState.lastCorrect = null;
+          render();
+          return;
+        }
+        if (el.closest('#holRestartBtn')) { startHigherLower(); render(); return; }
+        // --- ERA & TEAM DRAFT ---
+        const dLgBtn = el.closest('[data-draft-league]');
+        if (dLgBtn) { draftLeague = dLgBtn.dataset.draftLeague; startDraftGame(); render(); return; }
+        if (el.closest('#draftResetBtn')) { startDraftGame(); render(); return; }
+        if (el.closest('#draftSpinBtn') && draftState && !draftState.spinning) {
+          const cfg = DRAFT_CONFIG[draftLeague];
+          const usedNames = new Set(draftState.roster.filter(r => r.player).map(r => r.player.n));
+          const canFitPlayer = (p) => draftState.roster.some(r =>
+            !r.player && (r.slot === p.p || (p.p === 'WR' && (r.slot === 'WR1' || r.slot === 'WR2')))
+          );
+          const validKeys = Object.keys(cfg.pool || {}).filter(k =>
+            (cfg.pool[k] || []).some(p => !usedNames.has(p.n) && canFitPlayer(p))
+          );
+          const nonRepeatKeys = validKeys.filter(k => k !== draftState.lastSpinKey);
+          const fallbackKeys = Object.keys(cfg.pool || {});
+          const spinKeys = nonRepeatKeys.length ? nonRepeatKeys : (validKeys.length ? validKeys : fallbackKeys);
+          if (!spinKeys.length) return;
+          draftState.spinning = true;
+          draftState.options = [];
+          render();
+          let ticks = 0;
+          const iv = setInterval(() => {
+            ticks++;
+            const randKey = spinKeys[Math.floor(Math.random() * spinKeys.length)];
+            const [t, er] = randKey.split('|');
+            draftState.spinTeam = t;
+            draftState.spinEra = er;
+            render();
+            if (ticks >= 10) {
+              clearInterval(iv);
+              draftState.spinning = false;
+              const finalKey = `${draftState.spinTeam}|${draftState.spinEra}`;
+              draftState.lastSpinKey = finalKey;
+              const exactPool = (cfg.pool[finalKey] || []).filter(p => !usedNames.has(p.n) && canFitPlayer(p));
+              draftState.options = exactPool.length ? exactPool : (cfg.pool[finalKey] || []).filter(p => !usedNames.has(p.n));
+              render();
+            }
+          }, 90);
+          return;
+        }
+        const dPickBtn = el.closest('[data-draft-pick]');
+        if (dPickBtn && draftState) {
+          const p = draftState.options[Number(dPickBtn.dataset.draftPick)];
+          if (p) {
+            const target =
+              draftState.roster.find(r => !r.player && (r.slot === p.p || (p.p === 'WR' && (r.slot === 'WR1' || r.slot === 'WR2')))) ||
+              draftState.roster.find(r => !r.player);
+            if (target) {
+              target.player = p;
+              draftState.options = [];
+              render();
+            }
+          }
+          return;
+        }
+        if (el.closest('#draftSimBtn') && draftState) {
+          const cfg = DRAFT_CONFIG[draftLeague];
+          const ratings = draftState.roster.map(r => r.player?.r || 80);
+          const avg = ratings.reduce((s, x) => s + x, 0) / ratings.length;
+          // Synergy bonus for having multiple true superstars (92+) or balanced floor (85+)
+          const stars = ratings.filter(x => x >= 92).length;
+          const weakLinks = ratings.filter(x => x < 82).length;
+          const leagueSlope = draftLeague === 'MLB' ? 0.022 : draftLeague === 'NHL' ? 0.025 : draftLeague === 'NFL' ? 0.036 : 0.034;
+          const baseline = draftLeague === 'MLB' ? 88 : 87.5;
+          const rawPct = 0.5 + (avg - baseline) * leagueSlope + (stars * 0.012) - (weakLinks * 0.015) + (Math.random() - 0.5) * 0.07;
+          const minPct = draftLeague === 'MLB' ? 0.34 : 0.24;
+          const maxPct = draftLeague === 'MLB' ? 0.72 : 0.88;
+          const pct = Math.max(minPct, Math.min(maxPct, rawPct));
+          const wins = Math.round(cfg.games * pct);
+          const losses = cfg.games - wins;
+          const grade = pct >= 0.68 ? '🏆 Dynasty Champion!' : pct >= 0.59 ? '🔥 Title Contender' : pct >= 0.51 ? '👍 Playoff Team' : '😅 Rebuilding Year';
+          draftState.simResult = { wins, losses, grade };
+          render();
+          return;
+        }
         if (el.closest('#moyerResetBtn')) { startMoyerTrivia(); render(); return; }
         const moyerOptBtn = el.closest('[data-moyer-opt]');
         if (moyerOptBtn && moyerState && !moyerState.answered && !moyerState.finished) {
@@ -8071,24 +9426,27 @@
           return;
         }
 
-        if (el.closest('#adminClearChangelogBtn') && adminUnlocked) {
-          try { localStorage.removeItem(STORAGE_CHANGELOG); } catch (e) {}
-          if (window.FanSimCloud && typeof window.FanSimCloud.saveChangelog === 'function') {
-            window.FanSimCloud.saveChangelog('');
+        if (el.closest('#adminSaveEventBoostBtn') && adminUnlocked) {
+          const mode = String(document.getElementById('adminEventBoostMode')?.value || 'none');
+          const pct = Math.max(0, Number(document.getElementById('adminEventBoostPct')?.value) || 0);
+          const label = String(document.getElementById('adminEventBoostLabel')?.value || '').trim();
+          eventBoost = { mode, pct: mode === 'none' ? 0 : pct, label };
+          try { localStorage.setItem(STORAGE_EVENT_BOOST, JSON.stringify(eventBoost)); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveEventBoost === 'function') {
+            window.FanSimCloud.saveEventBoost(eventBoost);
           }
-          toast('Change Log cleared for everyone.', 'info');
+          toast(mode === 'none' ? 'Special Event Boost turned off.' : `🎉 Special Event +${pct}% Boost LIVE for ${mode.toUpperCase()}!`, 'success');
           render();
           return;
         }
 
-        if (el.closest('#adminSaveGotdBtn') && adminUnlocked) {
-          const val = String(document.getElementById('adminGotdSelect')?.value || '');
-          gameOfTheDayId = val;
-          try {
-            if (val) localStorage.setItem(STORAGE_GAME_OF_DAY, val);
-            else localStorage.removeItem(STORAGE_GAME_OF_DAY);
-          } catch (e) {}
-          toast(val ? '⭐ Game of the Day updated (+5% payout bonus)!' : 'Game of the Day cleared.', 'success');
+        if (el.closest('#adminClearEventBoostBtn') && adminUnlocked) {
+          eventBoost = { mode: 'none', pct: 0, label: '' };
+          try { localStorage.setItem(STORAGE_EVENT_BOOST, JSON.stringify(eventBoost)); } catch (e) {}
+          if (window.FanSimCloud && typeof window.FanSimCloud.saveEventBoost === 'function') {
+            window.FanSimCloud.saveEventBoost(eventBoost);
+          }
+          toast('Special Event Boost turned off.', 'info');
           render();
           return;
         }
@@ -8170,6 +9528,11 @@
       }
 
       document.addEventListener('input', (e) => {
+        if (e.target?.id === 'sportsbookSearchInput') {
+          sportsbookSearch = e.target.value || '';
+          render();
+          return;
+        }
         if (e.target?.id === 'marketSearchInput') {
           marketSearch = e.target.value || '';
           render();
@@ -8192,9 +9555,10 @@
             let dec = 1;
             if (isParlay) slip.forEach(l => { dec *= amToDec(l.odds); });
             const hasGotd = gameOfTheDayId && slip.some(l => l.gameId === gameOfTheDayId);
+            const evMult = getSportsbookEventMult();
             const estPay = isParlay
-              ? +(st * dec * (hasGotd ? 1.05 : 1)).toFixed(2)
-              : +slip.reduce((sum, l) => sum + st * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.05 : 1), 0).toFixed(2);
+              ? +(st * dec * (hasGotd ? 1.25 : 1) * evMult).toFixed(2)
+              : +slip.reduce((sum, l) => sum + st * amToDec(l.odds) * (gameOfTheDayId && l.gameId === gameOfTheDayId ? 1.25 : 1) * evMult, 0).toFixed(2);
             estEl.textContent = fmtMoney(estPay);
           }
         }
@@ -8219,6 +9583,7 @@
 
       checkMondayReset();
       applyActiveTheme();
+      loadAccountFlashBets();
       updateHeader();
       renderTicker();
       render();
@@ -8229,10 +9594,24 @@
       } catch (e) {}
       syncESPN(false);
       syncPolymarket(false);
+      syncFlashCrypto();
       if (!newsItems.length) fetchNews(false);
       setInterval(() => syncESPN(false), 20000);
       setInterval(() => syncPolymarket(false), 60000);
+      setInterval(() => syncFlashCrypto(), 10000);
       setInterval(() => cleanupStalePokerTables(), 30000);
+      setInterval(() => {
+        if (activeTab === 'markets' && marketFilter === 'FLASH') {
+          const timerEl = document.getElementById('flashCountdownTxt');
+          if (timerEl) {
+            const remMs = Math.max(0, (flashRoundId + 1) * FLASH_ROUND_MS - Date.now());
+            const m = Math.floor(remMs / 60000);
+            const s = Math.floor((remMs % 60000) / 1000);
+            timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+          }
+          settleFlashBets();
+        }
+      }, 1000);
     })();
   </script>
 </body>
